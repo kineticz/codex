@@ -653,6 +653,17 @@ fn render_shell(body: &str, mode: ShellMode) -> String {
           threadEventSource.addEventListener('thread-thinking', (e) => {
             appendThinking(e.data);
           });
+          threadEventSource.addEventListener('thread-error', (e) => {
+            console.error('[codex-web] thread-error:', e.data);
+            const chatMessages = document.getElementById('chat-messages');
+            if (chatMessages) {
+              const errEl = document.createElement('div');
+              errEl.className = 'flex justify-center w-full mb-3';
+              errEl.innerHTML = '<div class="bg-red-50 border border-red-200 rounded-xl px-4 py-3 w-full text-red-700 text-sm"><strong>Error:</strong> ' + escapeHtml(e.data) + '</div>';
+              chatMessages.appendChild(errEl);
+              chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+          });
           threadEventSource.addEventListener('thread-complete', () => {
             console.log('[codex-web] thread-complete received, will refresh after delay...');
             const thinkEl = document.getElementById('thinking-output');

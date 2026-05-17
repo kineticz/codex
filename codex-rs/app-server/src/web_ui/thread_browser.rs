@@ -227,9 +227,15 @@ pub(crate) async fn start_web_ui_client(
     .await
     .context("failed to initialize environment manager for thread browser")?;
 
+    // Ensure raw reasoning content is persisted so it survives thread/read
+    // round-trips. Without this, thinking blocks are only visible during
+    // streaming and disappear after the turn completes.
+    let mut config = config.clone();
+    config.show_raw_agent_reasoning = true;
+
     start(InProcessStartArgs {
         arg0_paths: arg0_paths.clone(),
-        config: Arc::new(config.clone()),
+        config: Arc::new(config),
         cli_overrides: Vec::new(),
         loader_overrides: LoaderOverrides::default(),
         strict_config: false,

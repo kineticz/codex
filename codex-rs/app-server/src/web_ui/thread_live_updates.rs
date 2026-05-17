@@ -23,6 +23,7 @@ pub(crate) enum ThreadLiveUpdateEvent {
     Refresh,
     Delta(String),
     Thinking(String),
+    Error(String),
     Completed,
 }
 
@@ -105,6 +106,13 @@ impl ThreadLiveUpdateRegistry {
                         notification_detail = %format!("{notification:?}").chars().take(200).collect::<String>(),
                         "drive_prompt received notification"
                     );
+                    let is_terminal_error = matches!(
+                        &notification,
+                        ServerNotification::Error(e)
+                            if e.thread_id == outcome.thread_id
+                                && e.turn_id == outcome.turn_id
+                                && !e.will_retry
+                    );
                     if let Some(update) = notification_to_update(&notification, &outcome) {
                         let is_completed = update == ThreadLiveUpdateEvent::Completed;
                         warn!(thread_id, ?update, "sending SSE update");
@@ -114,6 +122,10 @@ impl ThreadLiveUpdateRegistry {
                         }
                     } else {
                         warn!(thread_id, "notification did not match filter");
+                    }
+                    if is_terminal_error {
+                        let _ = sender.send(ThreadLiveUpdateEvent::Completed);
+                        break;
                     }
                 }
                 InProcessServerEvent::Lagged { .. } => {
@@ -218,9 +230,9 @@ fn notification_to_update(
                 && notification.turn_id == outcome.turn_id =>
         {
             Some(if notification.will_retry {
-                ThreadLiveUpdateEvent::Refresh
+                ThreadLiveUpdateEvent::Error(notification.error.message.clone())
             } else {
-                ThreadLiveUpdateEvent::Completed
+                ThreadLiveUpdateEvent::Error(notification.error.message.clone())
             })
         }
         _ => None,

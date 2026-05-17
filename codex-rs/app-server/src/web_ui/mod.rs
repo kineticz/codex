@@ -396,6 +396,9 @@ fn thread_sse_event(thread_id: &str, event: ThreadLiveUpdateEvent) -> Event {
         ThreadLiveUpdateEvent::Thinking(delta) => {
             Event::default().event("thread-thinking").data(delta)
         }
+        ThreadLiveUpdateEvent::Error(message) => {
+            Event::default().event("thread-error").data(message)
+        }
         ThreadLiveUpdateEvent::Completed => Event::default()
             .event("thread-complete")
             .data(thread_id.to_string()),
