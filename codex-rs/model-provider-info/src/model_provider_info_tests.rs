@@ -120,6 +120,67 @@ wire_api = "chat"
 }
 
 #[test]
+fn test_deserialize_anthropic_messages_wire_api() {
+    let provider_toml = r#"
+name = "Anthropic"
+base_url = "https://api.anthropic.com/v1"
+env_key = "ANTHROPIC_API_KEY"
+wire_api = "anthropic-messages"
+        "#;
+
+    let provider: ModelProviderInfo = toml::from_str(provider_toml).unwrap();
+    assert_eq!(provider.wire_api, WireApi::AnthropicMessages);
+}
+
+#[test]
+fn test_deserialize_openai_chat_completions_wire_api() {
+    let provider_toml = r#"
+name = "DeepSeek"
+base_url = "https://api.deepseek.com/v1"
+env_key = "DEEPSEEK_API_KEY"
+wire_api = "openai-chat-completions"
+        "#;
+
+    let provider: ModelProviderInfo = toml::from_str(provider_toml).unwrap();
+    assert_eq!(provider.wire_api, WireApi::OpenAiChatCompletions);
+}
+
+#[test]
+fn test_to_api_provider_adds_default_anthropic_version_header() {
+    let provider = ModelProviderInfo {
+        name: "Anthropic".into(),
+        base_url: Some("https://api.anthropic.com/v1".into()),
+        env_key: Some("ANTHROPIC_API_KEY".into()),
+        env_key_instructions: None,
+        experimental_bearer_token: None,
+        auth: None,
+        aws: None,
+        wire_api: WireApi::AnthropicMessages,
+        query_params: None,
+        http_headers: None,
+        env_http_headers: None,
+        request_max_retries: None,
+        stream_max_retries: None,
+        stream_idle_timeout_ms: None,
+        websocket_connect_timeout_ms: None,
+        requires_openai_auth: false,
+        supports_websockets: false,
+    };
+
+    let api_provider = provider
+        .to_api_provider(/*auth_mode*/ None)
+        .expect("anthropic api provider should build");
+
+    assert_eq!(
+        api_provider
+            .headers
+            .get("anthropic-version")
+            .and_then(|value| value.to_str().ok()),
+        Some("2023-06-01")
+    );
+}
+
+#[test]
 fn test_deserialize_websocket_connect_timeout() {
     let provider_toml = r#"
 name = "OpenAI"

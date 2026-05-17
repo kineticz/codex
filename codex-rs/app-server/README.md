@@ -46,6 +46,23 @@ Tracing/log output:
 - `RUST_LOG` controls log filtering/verbosity.
 - Set `LOG_FORMAT=json` to emit app-server tracing logs to `stderr` as JSON (one event per line).
 
+## Provider Web UI
+
+For local provider management, this package also exposes a dedicated HTTP dashboard binary:
+
+```bash
+cargo run -p codex-app-server --bin codex-provider-web -- --bind 127.0.0.1:7788
+```
+
+The first web slice is intentionally additive and local-first:
+
+- It uses Axum + HTMX + Alpine.js + DaisyUI + Tailwind.
+- The index page is now a chat-first local workspace; provider management moved behind a dedicated settings page that is linked from a cogwheel button in the header.
+- It writes through the same provider-connect config and secret storage used by the TUI `/connect` flow.
+- It supports connecting or updating curated providers, adding custom providers, setting the default provider/model, disconnecting providers, browsing persisted threads/transcripts, and submitting prompts into new or resumed threads.
+- Web-started active turns now push lightweight EventSource-triggered thread-pane refreshes while they are running; other active threads still fall back to lightweight HTMX polling so persisted transcript state appears without a full page reload.
+- By default it binds loopback only; pass `--codex-home PATH` to point it at a different Codex home.
+
 Backpressure behavior:
 
 - The server uses bounded queues between transport ingress, request processing, and outbound writes.
@@ -188,6 +205,11 @@ Example with notification opt-out:
 - `fs/changed` — notification emitted when watched paths change, including the `watchId` and `changedPaths`.
 - `model/list` — list available models (set `includeHidden: true` to include entries with `hidden: true`), with reasoning effort options, `additionalSpeedTiers`, optional legacy `upgrade` model ids, optional `upgradeInfo` metadata (`model`, `upgradeCopy`, `modelLink`, `migrationMarkdown`), and optional `availabilityNux` metadata.
 - `modelProvider/capabilities/read` — read provider-level capabilities for the currently configured model provider.
+- `provider/list` — list curated providers plus effective built-in and configured providers, with cursor pagination and per-provider flags for configured/default/secret state.
+- `provider/read` — read one provider by id (curated aliases are accepted), including auth kind, endpoint/wire API details, env-key hints, and the active default model when that provider is selected.
+- `provider/connect` — add or update a curated or custom provider in `$CODEX_HOME/config.toml`, optionally persist a provider secret in the local provider credential store, and optionally set the provider as default.
+- `provider/disconnect` — remove a provider entry from `$CODEX_HOME/config.toml` and delete any stored provider secret for that provider.
+- `provider/default/set` — change the top-level default provider/model selection without rewriting the provider definition.
 - `experimentalFeature/list` — list feature flags with stage metadata (`beta`, `underDevelopment`, `stable`, etc.), enabled/default-enabled state, and cursor pagination. For non-beta flags, `displayName`/`description`/`announcement` are `null`.
 - `experimentalFeature/enablement/set` — patch the in-memory process-wide runtime feature enablement for the currently supported feature keys (`apps`, `memories`, `plugins`, `tool_search`, `tool_suggest`, `tool_call_mcp_elicitation`). For each feature, precedence is: cloud requirements > --enable <feature_name> > config.toml > experimentalFeature/enablement/set (new) > code default.
 - `environment/add` — experimental; add or replace a named remote environment by `environmentId` and `execServerUrl` for later selection by `thread/start` or `turn/start`; returns `{}` and does not change the default environment.

@@ -1,0 +1,26 @@
+mod catalog;
+mod config_patch;
+mod connection;
+mod credentials;
+
+pub use catalog::ProviderAuthKind;
+pub use catalog::ProviderCatalogError;
+pub use catalog::ProviderDescriptor;
+pub use catalog::ProviderEndpoint;
+pub use catalog::canonicalize_provider_lookup;
+pub use catalog::curated_provider_catalog;
+pub use catalog::resolve_curated_provider;
+pub use catalog::resolve_preferred_wire_api;
+pub use config_patch::ConfigPatchError;
+pub use config_patch::ProviderConfigPatch;
+pub use config_patch::apply_provider_config_patch;
+pub use connection::ConnectProviderRequest;
+pub use connection::ConnectProviderResult;
+pub use connection::CustomProviderAuth;
+pub use connection::CustomProviderDefinition;
+pub use connection::DisconnectProviderResult;
+pub use connection::ProviderConnectError;
+pub use connection::ProviderConnectTarget;
+pub use connection::ProviderConnectionManager;
+pub use credentials::ProviderSecret;
+pub use credentials::ProviderSecretStore;

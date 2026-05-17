@@ -35,6 +35,15 @@ use codex_app_server_protocol::Model as ApiModel;
 use codex_app_server_protocol::ModelListParams;
 use codex_app_server_protocol::ModelListResponse;
 use codex_app_server_protocol::PermissionProfileSelectionParams;
+use codex_app_server_protocol::ProviderConnectParams;
+use codex_app_server_protocol::ProviderConnectResponse;
+use codex_app_server_protocol::ProviderDefaultSetParams;
+use codex_app_server_protocol::ProviderDefaultSetResponse;
+use codex_app_server_protocol::ProviderListParams;
+use codex_app_server_protocol::ProviderListResponse;
+use codex_app_server_protocol::ProviderReadParams;
+use codex_app_server_protocol::ProviderReadResponse;
+use codex_app_server_protocol::ProviderSummary;
 use codex_app_server_protocol::RateLimitSnapshot;
 use codex_app_server_protocol::RequestId;
 use codex_app_server_protocol::ReviewDelivery;
@@ -305,6 +314,74 @@ impl AppServerSession {
             })
             .await
             .map_err(|err| bootstrap_request_error("account/read failed during TUI bootstrap", err))
+    }
+
+    pub(crate) async fn provider_list_all(&mut self) -> Result<Vec<ProviderSummary>> {
+        let mut cursor = None;
+        let mut providers = Vec::new();
+
+        loop {
+            let request_id = self.next_request_id();
+            let response: ProviderListResponse = self
+                .client
+                .request_typed(ClientRequest::ProviderList {
+                    request_id,
+                    params: ProviderListParams {
+                        cursor: cursor.clone(),
+                        limit: Some(100),
+                    },
+                })
+                .await
+                .wrap_err("provider/list failed in TUI")?;
+
+            providers.extend(response.data);
+            if response.next_cursor.is_none() {
+                break;
+            }
+            cursor = response.next_cursor;
+        }
+
+        Ok(providers)
+    }
+
+    pub(crate) async fn provider_read(
+        &mut self,
+        provider_id: String,
+    ) -> Result<ProviderReadResponse> {
+        let request_id = self.next_request_id();
+        self.client
+            .request_typed(ClientRequest::ProviderRead {
+                request_id,
+                params: ProviderReadParams { provider_id },
+            })
+            .await
+            .wrap_err("provider/read failed in TUI")
+    }
+
+    pub(crate) async fn provider_connect(
+        &mut self,
+        params: ProviderConnectParams,
+    ) -> Result<ProviderConnectResponse> {
+        let request_id = self.next_request_id();
+        self.client
+            .request_typed(ClientRequest::ProviderConnect { request_id, params })
+            .await
+            .wrap_err("provider/connect failed in TUI")
+    }
+
+    pub(crate) async fn provider_default_set(
+        &mut self,
+        provider_id: String,
+        model: Option<String>,
+    ) -> Result<ProviderDefaultSetResponse> {
+        let request_id = self.next_request_id();
+        self.client
+            .request_typed(ClientRequest::ProviderDefaultSet {
+                request_id,
+                params: ProviderDefaultSetParams { provider_id, model },
+            })
+            .await
+            .wrap_err("provider/default/set failed in TUI")
     }
 
     pub(crate) async fn external_agent_config_detect(

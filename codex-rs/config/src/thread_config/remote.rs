@@ -153,6 +153,8 @@ fn model_provider_from_proto(
     let id = provider.id;
     let wire_api = match proto::WireApi::try_from(provider.wire_api) {
         Ok(proto::WireApi::Responses) => WireApi::Responses,
+        Ok(proto::WireApi::AnthropicMessages) => WireApi::AnthropicMessages,
+        Ok(proto::WireApi::OpenaiChatCompletions) => WireApi::OpenAiChatCompletions,
         Ok(proto::WireApi::Unspecified) => {
             return Err(parse_error("remote thread config omitted wire_api"));
         }
@@ -283,6 +285,8 @@ fn proto_string_map(values: HashMap<String, String>) -> proto::StringMap {
 fn proto_wire_api(wire_api: WireApi) -> proto::WireApi {
     match wire_api {
         WireApi::Responses => proto::WireApi::Responses,
+        WireApi::AnthropicMessages => proto::WireApi::AnthropicMessages,
+        WireApi::OpenAiChatCompletions => proto::WireApi::OpenaiChatCompletions,
     }
 }
 
@@ -402,6 +406,22 @@ mod tests {
         assert_eq!(actual, expected);
     }
 
+    #[test]
+    fn model_provider_proto_roundtrips_all_wire_api_variants() {
+        for wire_api in [
+            WireApi::Responses,
+            WireApi::AnthropicMessages,
+            WireApi::OpenAiChatCompletions,
+        ] {
+            let expected = expected_provider_with_wire_api(wire_api);
+            let proto = model_provider_to_proto("local", expected.clone());
+            let (id, actual) = model_provider_from_proto(proto).expect("model provider from proto");
+
+            assert_eq!(id, "local");
+            assert_eq!(actual, expected);
+        }
+    }
+
     fn proto_sources() -> Vec<proto::ThreadConfigSource> {
         let workspace_cwd = workspace_dir().to_string_lossy().into_owned();
         vec![
@@ -479,6 +499,10 @@ mod tests {
     }
 
     fn expected_provider() -> ModelProviderInfo {
+        expected_provider_with_wire_api(WireApi::Responses)
+    }
+
+    fn expected_provider_with_wire_api(wire_api: WireApi) -> ModelProviderInfo {
         ModelProviderInfo {
             name: "Local".to_string(),
             base_url: Some("http://127.0.0.1:8061/api/codex".to_string()),
@@ -492,7 +516,7 @@ mod tests {
                 refresh_interval_ms: 300_000,
                 cwd: workspace_dir(),
             }),
-            wire_api: WireApi::Responses,
+            wire_api,
             query_params: Some(HashMap::from([(
                 "api-version".to_string(),
                 "2026-04-16".to_string(),

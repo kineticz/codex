@@ -1,6 +1,8 @@
 use super::*;
 use codex_app_server_protocol::PluginAvailability;
+use codex_git_utils::get_git_repo_root;
 use pretty_assertions::assert_eq;
+use std::sync::OnceLock;
 
 pub(super) async fn test_config() -> Config {
     // Start from the built-in defaults so tests do not inherit host/system config.
@@ -16,7 +18,8 @@ pub(super) async fn test_config() -> Config {
     config.codex_home = codex_home.abs();
     config.sqlite_home = codex_home.clone();
     config.log_dir = codex_home.join("log");
-    config.cwd = PathBuf::from(test_path_display("/tmp/project")).abs();
+    let test_cwd = test_project_path();
+    config.cwd = test_cwd.abs();
     config.config_layer_stack = ConfigLayerStack::default();
     config.startup_warnings.clear();
     config.user_instructions = None;
@@ -24,7 +27,51 @@ pub(super) async fn test_config() -> Config {
 }
 
 pub(super) fn test_project_path() -> PathBuf {
-    PathBuf::from(test_path_display("/tmp/project"))
+    static TEST_PROJECT_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+    TEST_PROJECT_PATH
+        .get_or_init(|| {
+            let candidates = [
+                dirs::home_dir().map(|home| home.join(".codex-chatwidget-tests").join("project")),
+                Some(
+                    std::env::temp_dir()
+                        .join("codex-chatwidget-tests")
+                        .join("project"),
+                ),
+                Some(PathBuf::from(test_path_display("/tmp/project"))),
+            ];
+
+            for candidate in candidates.into_iter().flatten() {
+                if get_git_repo_root(&candidate).is_none() {
+                    std::fs::create_dir_all(&candidate).expect("test cwd");
+                    return candidate;
+                }
+            }
+
+            panic!("expected a non-git test cwd candidate");
+        })
+        .clone()
+}
+
+fn test_project_display_variants() -> Vec<String> {
+    let project_path = test_project_path();
+    let mut variants = vec![project_path.display().to_string()];
+
+    if let Some(home) = dirs::home_dir()
+        && let Ok(relative) = project_path.strip_prefix(&home)
+    {
+        let relative_display = relative.display().to_string();
+        let tilde_variant = if relative_display.is_empty() {
+            "~".to_string()
+        } else {
+            format!("~{}{}", std::path::MAIN_SEPARATOR, relative_display)
+        };
+        variants.push(tilde_variant);
+    }
+
+    variants.sort();
+    variants.dedup();
+    variants
 }
 
 pub(super) fn truncated_path_variants(path: &str) -> Vec<String> {
@@ -37,26 +84,40 @@ pub(super) fn truncated_path_variants(path: &str) -> Vec<String> {
 pub(super) fn normalize_snapshot_paths(text: impl Into<String>) -> String {
     let mut text = text.into();
 
-    for unix_path in ["/tmp/project", "/tmp/hooks.json"] {
-        let platform_path = test_path_display(unix_path);
+    for platform_path in test_project_display_variants() {
+        if platform_path != "/tmp/project" {
+            text = text.replace(&platform_path, "/tmp/project");
+        }
+    }
+
+    for (platform_path, unix_path) in [(test_path_display("/tmp/hooks.json"), "/tmp/hooks.json")] {
         if platform_path != unix_path {
             text = text.replace(&platform_path, unix_path);
         }
     }
 
-    let platform_test_cwd = test_path_display("/tmp/project");
-    if platform_test_cwd == "/tmp/project" {
+    let platform_test_cwds: Vec<String> = test_project_display_variants()
+        .into_iter()
+        .filter(|path| path != "/tmp/project")
+        .collect();
+    if platform_test_cwds.is_empty() {
         text
     } else {
-        for platform_prefix in truncated_path_variants(&platform_test_cwd)
-            .into_iter()
-            .rev()
-        {
-            let unix_prefix: String = "/tmp/project"
-                .chars()
-                .take(platform_prefix.chars().count())
-                .collect();
-            text = text.replace(&format!("{platform_prefix}…"), &format!("{unix_prefix}…"));
+        for platform_test_cwd in platform_test_cwds {
+            for platform_prefix in truncated_path_variants(&platform_test_cwd)
+                .into_iter()
+                .rev()
+            {
+                let prefix_len = platform_prefix.chars().count();
+                let unix_path = "/tmp/project";
+                let replacement = if prefix_len >= unix_path.chars().count() {
+                    unix_path.to_string()
+                } else {
+                    let unix_prefix: String = unix_path.chars().take(prefix_len).collect();
+                    format!("{unix_prefix}…")
+                };
+                text = text.replace(&format!("{platform_prefix}…"), &replacement);
+            }
         }
 
         text
@@ -64,7 +125,7 @@ pub(super) fn normalize_snapshot_paths(text: impl Into<String>) -> String {
 }
 
 pub(super) fn normalized_backend_snapshot<T: std::fmt::Display>(value: &T) -> String {
-    let platform_test_cwd = test_path_display("/tmp/project");
+    let platform_test_cwd = test_project_path().display().to_string();
     let rendered = format!("{value}");
 
     if platform_test_cwd == "/tmp/project" {

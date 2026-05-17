@@ -2071,6 +2071,126 @@
             },
             "method": {
               "enum": [
+                "provider/list"
+              ],
+              "title": "Provider/listRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ProviderListParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "Provider/listRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
+                "provider/read"
+              ],
+              "title": "Provider/readRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ProviderReadParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "Provider/readRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
+                "provider/connect"
+              ],
+              "title": "Provider/connectRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ProviderConnectParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "Provider/connectRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
+                "provider/disconnect"
+              ],
+              "title": "Provider/disconnectRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ProviderDisconnectParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "Provider/disconnectRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
+                "provider/default/set"
+              ],
+              "title": "Provider/default/setRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ProviderDefaultSetParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "Provider/default/setRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
                 "modelProvider/capabilities/read"
               ],
               "title": "ModelProvider/capabilities/readRequestMethod",
@@ -9449,6 +9569,520 @@
         }
       },
       "type": "object"
+    },
+    "ProviderAuthKind": {
+      "enum": [
+        "managedOpenAi",
+        "apiKey",
+        "aws",
+        "none"
+      ],
+      "type": "string"
+    },
+    "ProviderConnectParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "baseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "defaultModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "secret": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProviderSecretInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "setAsDefault": {
+          "type": "boolean"
+        },
+        "target": {
+          "$ref": "#/definitions/ProviderConnectTarget"
+        },
+        "wireApi": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ProviderWireApi"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "ProviderConnectParams",
+      "type": "object"
+    },
+    "ProviderConnectResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "configPath": {
+          "$ref": "#/definitions/AbsolutePathBuf"
+        },
+        "provider": {
+          "$ref": "#/definitions/ProviderDetails"
+        },
+        "storedSecret": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "configPath",
+        "provider",
+        "storedSecret"
+      ],
+      "title": "ProviderConnectResponse",
+      "type": "object"
+    },
+    "ProviderConnectTarget": {
+      "oneOf": [
+        {
+          "properties": {
+            "lookup": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "curated"
+              ],
+              "title": "CuratedProviderConnectTargetType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "lookup",
+            "type"
+          ],
+          "title": "CuratedProviderConnectTarget",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "auth": {
+              "$ref": "#/definitions/ProviderCustomAuth"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "endpoints": {
+              "items": {
+                "$ref": "#/definitions/ProviderEndpoint"
+              },
+              "type": "array"
+            },
+            "providerId": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "custom"
+              ],
+              "title": "CustomProviderConnectTargetType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "auth",
+            "displayName",
+            "endpoints",
+            "providerId",
+            "type"
+          ],
+          "title": "CustomProviderConnectTarget",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderCustomAuth": {
+      "oneOf": [
+        {
+          "properties": {
+            "envKey": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "envKeyInstructions": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "enum": [
+                "apiKey"
+              ],
+              "title": "ApiKeyProviderCustomAuthType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "ApiKeyProviderCustomAuth",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "none"
+              ],
+              "title": "NoneProviderCustomAuthType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "NoneProviderCustomAuth",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderDefaultSetParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "providerId"
+      ],
+      "title": "ProviderDefaultSetParams",
+      "type": "object"
+    },
+    "ProviderDefaultSetResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "configPath": {
+          "$ref": "#/definitions/AbsolutePathBuf"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "configPath",
+        "providerId"
+      ],
+      "title": "ProviderDefaultSetResponse",
+      "type": "object"
+    },
+    "ProviderDetails": {
+      "properties": {
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "authKind": {
+          "$ref": "#/definitions/ProviderAuthKind"
+        },
+        "defaultModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/definitions/ProviderEndpoint"
+          },
+          "type": "array"
+        },
+        "envKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "envKeyInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasStoredSecret": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "aliases",
+        "authKind",
+        "displayName",
+        "endpoints",
+        "hasStoredSecret",
+        "id",
+        "isConfigured",
+        "isDefault"
+      ],
+      "type": "object"
+    },
+    "ProviderDisconnectParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "providerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "providerId"
+      ],
+      "title": "ProviderDisconnectParams",
+      "type": "object"
+    },
+    "ProviderDisconnectResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "configPath": {
+          "$ref": "#/definitions/AbsolutePathBuf"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "removedFromConfig": {
+          "type": "boolean"
+        },
+        "removedSecret": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "configPath",
+        "providerId",
+        "removedFromConfig",
+        "removedSecret"
+      ],
+      "title": "ProviderDisconnectResponse",
+      "type": "object"
+    },
+    "ProviderEndpoint": {
+      "properties": {
+        "baseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supportsWebsockets": {
+          "type": "boolean"
+        },
+        "wireApi": {
+          "$ref": "#/definitions/ProviderWireApi"
+        }
+      },
+      "required": [
+        "supportsWebsockets",
+        "wireApi"
+      ],
+      "type": "object"
+    },
+    "ProviderListParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "title": "ProviderListParams",
+      "type": "object"
+    },
+    "ProviderListResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "data": {
+          "items": {
+            "$ref": "#/definitions/ProviderSummary"
+          },
+          "type": "array"
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "ProviderListResponse",
+      "type": "object"
+    },
+    "ProviderReadParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "providerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "providerId"
+      ],
+      "title": "ProviderReadParams",
+      "type": "object"
+    },
+    "ProviderReadResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "provider": {
+          "$ref": "#/definitions/ProviderDetails"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "ProviderReadResponse",
+      "type": "object"
+    },
+    "ProviderSecretInput": {
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "apiKey"
+              ],
+              "title": "ApiKeyProviderSecretInputType",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "title": "ApiKeyProviderSecretInput",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "bearerToken"
+              ],
+              "title": "BearerTokenProviderSecretInputType",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "title": "BearerTokenProviderSecretInput",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderSummary": {
+      "properties": {
+        "authKind": {
+          "$ref": "#/definitions/ProviderAuthKind"
+        },
+        "defaultBaseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "hasStoredSecret": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "supportedWireApis": {
+          "items": {
+            "$ref": "#/definitions/ProviderWireApi"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "authKind",
+        "displayName",
+        "hasStoredSecret",
+        "id",
+        "isConfigured",
+        "isDefault",
+        "supportedWireApis"
+      ],
+      "type": "object"
+    },
+    "ProviderWireApi": {
+      "enum": [
+        "responses",
+        "anthropicMessages",
+        "openAiChatCompletions"
+      ],
+      "type": "string"
     },
     "RateLimitReachedType": {
       "enum": [

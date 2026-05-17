@@ -1833,6 +1833,34 @@ async fn slash_resume_with_arg_requests_named_session() {
 }
 
 #[tokio::test]
+async fn slash_connect_opens_picker() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+
+    chat.dispatch_command(SlashCommand::Connect);
+
+    assert_matches!(rx.try_recv(), Ok(AppEvent::OpenProviderPicker));
+}
+
+#[tokio::test]
+async fn slash_connect_with_args_dispatches_provider_connect() {
+    let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+
+    chat.bottom_pane.set_composer_text(
+        "/connect deepseek deepseek-reasoner".to_string(),
+        Vec::new(),
+        Vec::new(),
+    );
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+
+    assert_matches!(
+        rx.try_recv(),
+        Ok(AppEvent::ConnectProvider { provider_id, model })
+            if provider_id == "deepseek" && model == Some("deepseek-reasoner".to_string())
+    );
+    assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
 #[serial]
 async fn slash_pets_opens_picker() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;

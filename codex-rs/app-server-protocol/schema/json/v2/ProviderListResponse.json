@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ProviderAuthKind": {
+      "enum": [
+        "managedOpenAi",
+        "apiKey",
+        "aws",
+        "none"
+      ],
+      "type": "string"
+    },
+    "ProviderSummary": {
+      "properties": {
+        "authKind": {
+          "$ref": "#/definitions/ProviderAuthKind"
+        },
+        "defaultBaseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "hasStoredSecret": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "supportedWireApis": {
+          "items": {
+            "$ref": "#/definitions/ProviderWireApi"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "authKind",
+        "displayName",
+        "hasStoredSecret",
+        "id",
+        "isConfigured",
+        "isDefault",
+        "supportedWireApis"
+      ],
+      "type": "object"
+    },
+    "ProviderWireApi": {
+      "enum": [
+        "responses",
+        "anthropicMessages",
+        "openAiChatCompletions"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "data": {
+      "items": {
+        "$ref": "#/definitions/ProviderSummary"
+      },
+      "type": "array"
+    },
+    "nextCursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "data"
+  ],
+  "title": "ProviderListResponse",
+  "type": "object"
+}

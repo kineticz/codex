@@ -137,6 +137,13 @@ pub(crate) enum KeymapEditIntent {
 pub(crate) enum AppEvent {
     /// Open the agent picker for switching active threads.
     OpenAgentPicker,
+    /// Open the provider picker for connecting or switching model providers.
+    OpenProviderPicker,
+    /// Connect a curated provider and optionally choose its default model.
+    ConnectProvider {
+        provider_id: String,
+        model: Option<String>,
+    },
     /// Switch the active thread to the selected agent.
     SelectAgentThread(ThreadId),
 

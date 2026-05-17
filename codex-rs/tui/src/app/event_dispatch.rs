@@ -1642,6 +1642,12 @@ impl App {
             AppEvent::OpenAgentPicker => {
                 self.open_agent_picker(app_server).await;
             }
+            AppEvent::OpenProviderPicker => {
+                self.open_provider_picker(app_server).await;
+            }
+            AppEvent::ConnectProvider { provider_id, model } => {
+                self.connect_provider(app_server, provider_id, model).await;
+            }
             AppEvent::SelectAgentThread(thread_id) => {
                 self.select_agent_thread_and_discard_side(tui, app_server, thread_id)
                     .await?;

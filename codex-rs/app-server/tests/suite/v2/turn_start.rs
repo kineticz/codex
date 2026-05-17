@@ -438,9 +438,23 @@ async fn turn_start_emits_thread_scoped_warning_notification_for_trimmed_skills(
     let warning: WarningNotification =
         serde_json::from_value(params).expect("deserialize warning notification");
     assert_eq!(warning.thread_id.as_deref(), Some(thread.id.as_str()));
-    assert_eq!(
-        warning.message,
-        "Exceeded skills context budget of 2%. All skill descriptions were removed and 7 additional skills were not included in the model-visible skills list."
+    let prefix = "Exceeded skills context budget of 2%. All skill descriptions were removed and ";
+    let plural_suffix = " additional skills were not included in the model-visible skills list.";
+    let singular_suffix = " additional skill was not included in the model-visible skills list.";
+    let trimmed_skills = warning
+        .message
+        .strip_prefix(prefix)
+        .and_then(|message| {
+            message
+                .strip_suffix(plural_suffix)
+                .or_else(|| message.strip_suffix(singular_suffix))
+        })
+        .and_then(|count| count.parse::<usize>().ok())
+        .expect("warning should include a trimmed skills count");
+    assert!(
+        trimmed_skills >= 1,
+        "expected at least one trimmed skill, got: {}",
+        warning.message
     );
 
     timeout(

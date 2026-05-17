@@ -3961,6 +3961,20 @@
             "responses"
           ],
           "type": "string"
+        },
+        {
+          "description": "The Anthropic Messages API exposed at `/v1/messages`.",
+          "enum": [
+            "anthropic-messages"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "OpenAI-compatible Chat Completions APIs exposed at `/v1/chat/completions`.",
+          "enum": [
+            "openai-chat-completions"
+          ],
+          "type": "string"
         }
       ]
     },

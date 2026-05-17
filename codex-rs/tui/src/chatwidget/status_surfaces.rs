@@ -452,6 +452,14 @@ impl ChatWidget {
         })
     }
 
+    fn cached_status_line_project_root_name(&self) -> Option<String> {
+        let cwd = self.status_line_cwd();
+        self.status_line_project_root_name_cache
+            .as_ref()
+            .filter(|cache| cache.cwd == cwd)
+            .and_then(|cache| cache.root_name.clone())
+    }
+
     /// Returns a cached project-root display name for the active cwd.
     fn status_line_project_root_name(&mut self) -> Option<String> {
         let cwd = self.status_line_cwd().to_path_buf();
@@ -475,6 +483,20 @@ impl ChatWidget {
     /// directory name when no project root can be inferred.
     fn terminal_title_project_name(&mut self) -> Option<String> {
         let project = self.status_line_project_root_name().or_else(|| {
+            let cwd = self.status_line_cwd();
+            Some(
+                cwd.file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| format_directory_display(cwd, /*max_width*/ None)),
+            )
+        })?;
+        Some(Self::truncate_terminal_title_part(
+            project, /*max_chars*/ 24,
+        ))
+    }
+
+    pub(super) fn preview_terminal_title_project_name(&self) -> Option<String> {
+        let project = self.cached_status_line_project_root_name().or_else(|| {
             let cwd = self.status_line_cwd();
             Some(
                 cwd.file_name()
@@ -673,8 +695,12 @@ impl ChatWidget {
     ) -> Option<String> {
         let status_line_item = match item {
             StatusSurfacePreviewItem::AppName => return Some("codex".to_string()),
-            StatusSurfacePreviewItem::ProjectName => return self.terminal_title_project_name(),
-            StatusSurfacePreviewItem::ProjectRoot => StatusLineItem::ProjectRoot,
+            StatusSurfacePreviewItem::ProjectName => {
+                return self.preview_terminal_title_project_name();
+            }
+            StatusSurfacePreviewItem::ProjectRoot => {
+                return self.cached_status_line_project_root_name();
+            }
             StatusSurfacePreviewItem::Status => return Some(self.run_state_status_text()),
             StatusSurfacePreviewItem::TaskProgress => return self.terminal_title_task_progress(),
             StatusSurfacePreviewItem::CurrentDir => StatusLineItem::CurrentDir,

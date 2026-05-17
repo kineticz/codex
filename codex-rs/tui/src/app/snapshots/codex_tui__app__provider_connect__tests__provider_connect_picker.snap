@@ -1,0 +1,15 @@
+---
+source: tui/src/app/provider_connect.rs
+assertion_line: 448
+expression: "render_picker(params, 96)"
+---
+
+  Connect Provider
+  Select a provider to connect or make active for the current Codex config.
+
+  Type to search providers
+› OpenAI (current)  Current default provider.
+  Anthropic         Available · anthropic · API key · anthropic-messages
+  DeepSeek          Configured · stored secret · deepseek · API key · openai-chat-completions
+
+  Press enter to confirm or esc to go back

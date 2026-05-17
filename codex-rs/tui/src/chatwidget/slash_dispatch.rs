@@ -34,9 +34,35 @@ const SIDE_REVIEW_UNAVAILABLE_MESSAGE: &str =
     "'/side' is unavailable while code review is running.";
 const SIDE_SLASH_COMMAND_UNAVAILABLE_HINT: &str =
     "Press Ctrl+C to return to the main thread first.";
+const CONNECT_USAGE: &str = "Usage: /connect <provider-id> [default-model]";
+const CONNECT_USAGE_HINT: &str = "Example: /connect deepseek deepseek-reasoner";
 const GOAL_USAGE: &str = "Usage: /goal <objective>";
 const GOAL_USAGE_HINT: &str = "Example: /goal improve benchmark coverage";
 const RAW_USAGE: &str = "Usage: /raw [on|off]";
+
+fn parse_connect_args(args: &str) -> Option<(String, Option<String>)> {
+    let trimmed = args.trim();
+    let split_idx = trimmed
+        .char_indices()
+        .find_map(|(idx, ch)| ch.is_whitespace().then_some(idx));
+
+    match split_idx {
+        Some(idx) => {
+            let provider_id = trimmed[..idx].trim();
+            let model = trimmed[idx..].trim();
+            if provider_id.is_empty() {
+                None
+            } else {
+                Some((
+                    provider_id.to_string(),
+                    (!model.is_empty()).then_some(model.to_string()),
+                ))
+            }
+        }
+        None if !trimmed.is_empty() => Some((trimmed.to_string(), None)),
+        None => None,
+    }
+}
 
 impl ChatWidget {
     /// Dispatch a bare slash command and record its staged local-history entry.
@@ -201,6 +227,9 @@ impl ChatWidget {
             }
             SlashCommand::Model => {
                 self.open_model_popup();
+            }
+            SlashCommand::Connect => {
+                self.app_event_tx.send(AppEvent::OpenProviderPicker);
             }
             SlashCommand::Realtime => {
                 if !self.realtime_conversation_enabled() {
@@ -602,6 +631,23 @@ impl ChatWidget {
                 }
                 _ => self.add_error_message("Usage: /keymap [debug]".to_string()),
             },
+            SlashCommand::Connect => {
+                let Some((provider_id, model)) = parse_connect_args(&args) else {
+                    self.add_info_message(
+                        CONNECT_USAGE.to_string(),
+                        Some(CONNECT_USAGE_HINT.to_string()),
+                    );
+                    if source == SlashCommandDispatchSource::Live {
+                        self.bottom_pane.drain_pending_submission_state();
+                    }
+                    return;
+                };
+                self.app_event_tx
+                    .send(AppEvent::ConnectProvider { provider_id, model });
+                if source == SlashCommandDispatchSource::Live {
+                    self.bottom_pane.drain_pending_submission_state();
+                }
+            }
             SlashCommand::Raw => match trimmed.to_ascii_lowercase().as_str() {
                 "on" => {
                     self.set_raw_output_mode_and_notify(/*enabled*/ true);
@@ -951,6 +997,7 @@ impl ChatWidget {
             | SlashCommand::Compact
             | SlashCommand::Review
             | SlashCommand::Model
+            | SlashCommand::Connect
             | SlashCommand::Realtime
             | SlashCommand::Settings
             | SlashCommand::Personality

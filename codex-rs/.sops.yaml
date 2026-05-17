@@ -1,0 +1,4 @@
+creation_rules:
+  - age: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJW23AVtHBFjYog4T+Bu9zf45HvtJaGJTjA0EPv4Zmks sops@tweaks
+    # azure_keyvault: "https://ptdev.vault.azure.net/keys/ptdev-sops-key/d1b032b8a68b4e53866c797af8c9bd46"
+    path_regex: sopsdata/.*/.*

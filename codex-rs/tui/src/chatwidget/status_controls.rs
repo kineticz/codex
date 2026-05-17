@@ -311,7 +311,11 @@ impl ChatWidget {
             let Some(preview_item) = item.preview_item() else {
                 continue;
             };
-            let Some(value) = self.terminal_title_value_for_item(item, now) else {
+            let value = match item {
+                TerminalTitleItem::Project => self.preview_terminal_title_project_name(),
+                _ => self.terminal_title_value_for_item(item, now),
+            };
+            let Some(value) = value else {
                 continue;
             };
             preview_data.set_live(preview_item, value);

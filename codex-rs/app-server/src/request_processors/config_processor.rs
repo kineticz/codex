@@ -184,6 +184,11 @@ impl ConfigRequestProcessor {
         self.thread_manager.skills_manager().clear_cache();
     }
 
+    pub(crate) async fn on_user_config_changed(&self) {
+        self.handle_config_mutation().await;
+        self.reload_user_config().await;
+    }
+
     async fn handle_config_mutation_result<T>(
         &self,
         result: std::result::Result<T, JSONRPCErrorError>,

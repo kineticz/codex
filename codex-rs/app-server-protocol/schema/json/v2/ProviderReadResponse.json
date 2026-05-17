@@ -1,0 +1,116 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ProviderAuthKind": {
+      "enum": [
+        "managedOpenAi",
+        "apiKey",
+        "aws",
+        "none"
+      ],
+      "type": "string"
+    },
+    "ProviderDetails": {
+      "properties": {
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "authKind": {
+          "$ref": "#/definitions/ProviderAuthKind"
+        },
+        "defaultModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/definitions/ProviderEndpoint"
+          },
+          "type": "array"
+        },
+        "envKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "envKeyInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasStoredSecret": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "aliases",
+        "authKind",
+        "displayName",
+        "endpoints",
+        "hasStoredSecret",
+        "id",
+        "isConfigured",
+        "isDefault"
+      ],
+      "type": "object"
+    },
+    "ProviderEndpoint": {
+      "properties": {
+        "baseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supportsWebsockets": {
+          "type": "boolean"
+        },
+        "wireApi": {
+          "$ref": "#/definitions/ProviderWireApi"
+        }
+      },
+      "required": [
+        "supportsWebsockets",
+        "wireApi"
+      ],
+      "type": "object"
+    },
+    "ProviderWireApi": {
+      "enum": [
+        "responses",
+        "anthropicMessages",
+        "openAiChatCompletions"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "provider": {
+      "$ref": "#/definitions/ProviderDetails"
+    }
+  },
+  "required": [
+    "provider"
+  ],
+  "title": "ProviderReadResponse",
+  "type": "object"
+}

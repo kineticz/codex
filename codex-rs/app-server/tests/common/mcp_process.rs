@@ -65,6 +65,11 @@ use codex_app_server_protocol::ProcessKillParams;
 use codex_app_server_protocol::ProcessResizePtyParams;
 use codex_app_server_protocol::ProcessSpawnParams;
 use codex_app_server_protocol::ProcessWriteStdinParams;
+use codex_app_server_protocol::ProviderConnectParams;
+use codex_app_server_protocol::ProviderDefaultSetParams;
+use codex_app_server_protocol::ProviderDisconnectParams;
+use codex_app_server_protocol::ProviderListParams;
+use codex_app_server_protocol::ProviderReadParams;
 use codex_app_server_protocol::RequestId;
 use codex_app_server_protocol::ReviewStartParams;
 use codex_app_server_protocol::SendAddCreditsNudgeEmailParams;
@@ -539,6 +544,51 @@ impl McpProcess {
     ) -> anyhow::Result<i64> {
         let params = Some(serde_json::to_value(params)?);
         self.send_request("model/list", params).await
+    }
+
+    /// Send a `provider/list` JSON-RPC request.
+    pub async fn send_provider_list_request(
+        &mut self,
+        params: ProviderListParams,
+    ) -> anyhow::Result<i64> {
+        let params = Some(serde_json::to_value(params)?);
+        self.send_request("provider/list", params).await
+    }
+
+    /// Send a `provider/read` JSON-RPC request.
+    pub async fn send_provider_read_request(
+        &mut self,
+        params: ProviderReadParams,
+    ) -> anyhow::Result<i64> {
+        let params = Some(serde_json::to_value(params)?);
+        self.send_request("provider/read", params).await
+    }
+
+    /// Send a `provider/connect` JSON-RPC request.
+    pub async fn send_provider_connect_request(
+        &mut self,
+        params: ProviderConnectParams,
+    ) -> anyhow::Result<i64> {
+        let params = Some(serde_json::to_value(params)?);
+        self.send_request("provider/connect", params).await
+    }
+
+    /// Send a `provider/disconnect` JSON-RPC request.
+    pub async fn send_provider_disconnect_request(
+        &mut self,
+        params: ProviderDisconnectParams,
+    ) -> anyhow::Result<i64> {
+        let params = Some(serde_json::to_value(params)?);
+        self.send_request("provider/disconnect", params).await
+    }
+
+    /// Send a `provider/default/set` JSON-RPC request.
+    pub async fn send_provider_default_set_request(
+        &mut self,
+        params: ProviderDefaultSetParams,
+    ) -> anyhow::Result<i64> {
+        let params = Some(serde_json::to_value(params)?);
+        self.send_request("provider/default/set", params).await
     }
 
     /// Send a `modelProvider/capabilities/read` JSON-RPC request.

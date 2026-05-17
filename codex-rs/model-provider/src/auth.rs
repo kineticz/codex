@@ -8,6 +8,7 @@ use codex_api::SharedAuthProvider;
 use codex_login::AuthManager;
 use codex_login::CodexAuth;
 use codex_model_provider_info::ModelProviderInfo;
+use codex_model_provider_info::WireApi;
 use http::HeaderMap;
 use http::HeaderValue;
 
@@ -62,6 +63,20 @@ pub fn unauthenticated_auth_provider() -> SharedAuthProvider {
     Arc::new(UnauthenticatedAuthProvider)
 }
 
+#[derive(Clone, Debug)]
+struct ApiKeyHeaderAuthProvider {
+    header_name: &'static str,
+    token: String,
+}
+
+impl AuthProvider for ApiKeyHeaderAuthProvider {
+    fn add_auth_headers(&self, headers: &mut HeaderMap) {
+        if let Ok(header) = HeaderValue::from_str(&self.token) {
+            let _ = headers.insert(self.header_name, header);
+        }
+    }
+}
+
 /// Returns the provider-scoped auth manager when this provider uses command-backed auth.
 ///
 /// Providers without custom auth continue using the caller-supplied base manager, when present.
@@ -79,6 +94,10 @@ pub(crate) fn resolve_provider_auth(
     auth: Option<&CodexAuth>,
     provider: &ModelProviderInfo,
 ) -> codex_protocol::error::Result<SharedAuthProvider> {
+    if let Some(auth) = api_key_auth_for_provider(provider)? {
+        return Ok(auth);
+    }
+
     if let Some(auth) = bearer_auth_for_provider(provider)? {
         return Ok(Arc::new(auth));
     }
@@ -89,13 +108,31 @@ pub(crate) fn resolve_provider_auth(
     })
 }
 
+fn api_key_auth_for_provider(
+    provider: &ModelProviderInfo,
+) -> codex_protocol::error::Result<Option<SharedAuthProvider>> {
+    if let Some(api_key) = provider.api_key()? {
+        return Ok(Some(auth_provider_for_api_key(api_key, provider.wire_api)));
+    }
+
+    Ok(None)
+}
+
+fn auth_provider_for_api_key(api_key: String, wire_api: WireApi) -> SharedAuthProvider {
+    match wire_api {
+        WireApi::AnthropicMessages => Arc::new(ApiKeyHeaderAuthProvider {
+            header_name: "x-api-key",
+            token: api_key,
+        }),
+        WireApi::Responses | WireApi::OpenAiChatCompletions => {
+            Arc::new(BearerAuthProvider::new(api_key))
+        }
+    }
+}
+
 fn bearer_auth_for_provider(
     provider: &ModelProviderInfo,
 ) -> codex_protocol::error::Result<Option<BearerAuthProvider>> {
-    if let Some(api_key) = provider.api_key()? {
-        return Ok(Some(BearerAuthProvider::new(api_key)));
-    }
-
     if let Some(token) = provider.experimental_bearer_token.clone() {
         return Ok(Some(BearerAuthProvider::new(token)));
     }
@@ -133,5 +170,21 @@ mod tests {
         let auth = resolve_provider_auth(/*auth*/ None, &provider).expect("auth should resolve");
 
         assert!(auth.to_auth_headers().is_empty());
+    }
+
+    #[test]
+    fn anthropic_api_keys_use_x_api_key_header() {
+        let auth =
+            auth_provider_for_api_key("anthropic-secret".to_string(), WireApi::AnthropicMessages);
+
+        let headers = auth.to_auth_headers();
+
+        assert_eq!(
+            headers
+                .get("x-api-key")
+                .and_then(|value| value.to_str().ok()),
+            Some("anthropic-secret")
+        );
+        assert!(!headers.contains_key(http::header::AUTHORIZATION));
     }
 }

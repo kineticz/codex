@@ -1,0 +1,128 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "AbsolutePathBuf": {
+      "description": "A path that is guaranteed to be absolute and normalized (though it is not guaranteed to be canonicalized or exist on the filesystem).\n\nIMPORTANT: When deserializing an `AbsolutePathBuf`, a base path must be set using [AbsolutePathBufGuard::new]. If no base path is set, the deserialization will fail unless the path being deserialized is already absolute.",
+      "type": "string"
+    },
+    "ProviderAuthKind": {
+      "enum": [
+        "managedOpenAi",
+        "apiKey",
+        "aws",
+        "none"
+      ],
+      "type": "string"
+    },
+    "ProviderDetails": {
+      "properties": {
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "authKind": {
+          "$ref": "#/definitions/ProviderAuthKind"
+        },
+        "defaultModel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/definitions/ProviderEndpoint"
+          },
+          "type": "array"
+        },
+        "envKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "envKeyInstructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasStoredSecret": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "isConfigured": {
+          "type": "boolean"
+        },
+        "isDefault": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "aliases",
+        "authKind",
+        "displayName",
+        "endpoints",
+        "hasStoredSecret",
+        "id",
+        "isConfigured",
+        "isDefault"
+      ],
+      "type": "object"
+    },
+    "ProviderEndpoint": {
+      "properties": {
+        "baseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supportsWebsockets": {
+          "type": "boolean"
+        },
+        "wireApi": {
+          "$ref": "#/definitions/ProviderWireApi"
+        }
+      },
+      "required": [
+        "supportsWebsockets",
+        "wireApi"
+      ],
+      "type": "object"
+    },
+    "ProviderWireApi": {
+      "enum": [
+        "responses",
+        "anthropicMessages",
+        "openAiChatCompletions"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "configPath": {
+      "$ref": "#/definitions/AbsolutePathBuf"
+    },
+    "provider": {
+      "$ref": "#/definitions/ProviderDetails"
+    },
+    "storedSecret": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "configPath",
+    "provider",
+    "storedSecret"
+  ],
+  "title": "ProviderConnectResponse",
+  "type": "object"
+}

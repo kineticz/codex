@@ -1915,6 +1915,7 @@ dependencies = [
  "codex-otel",
  "codex-plugin",
  "codex-protocol",
+ "codex-provider-connect",
  "codex-rmcp-client",
  "codex-rollout",
  "codex-sandboxing",
@@ -2515,6 +2516,7 @@ dependencies = [
  "codex-otel",
  "codex-plugin",
  "codex-protocol",
+ "codex-provider-compat",
  "codex-response-debug-context",
  "codex-rmcp-client",
  "codex-rollout",
@@ -3436,6 +3438,43 @@ dependencies = [
  "ts-rs",
  "uuid",
  "wildmatch",
+]
+
+[[package]]
+name = "codex-provider-compat"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "codex-api",
+ "codex-client",
+ "codex-model-provider-info",
+ "codex-protocol",
+ "eventsource-stream",
+ "futures",
+ "http 1.4.0",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "codex-provider-connect"
+version = "0.0.0"
+dependencies = [
+ "codex-config",
+ "codex-model-provider-info",
+ "codex-utils-absolute-path",
+ "codex-utils-home-dir",
+ "codex-utils-path",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "toml 0.9.11+spec-1.1.0",
+ "toml_edit 0.24.0+spec-1.1.0",
 ]
 
 [[package]]

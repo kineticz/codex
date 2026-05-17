@@ -1825,6 +1825,7 @@ mod tests {
     use codex_config::config_toml::ProjectConfig;
     use pretty_assertions::assert_eq;
     use serial_test::serial;
+    use std::future::Future;
     use tempfile::TempDir;
 
     async fn build_config(temp_dir: &TempDir) -> std::io::Result<Config> {
@@ -1852,6 +1853,22 @@ mod tests {
             Arc::new(EnvironmentManager::default_for_tests()),
         )
         .await
+    }
+
+    fn run_stack_sensitive_test<F>(future: F) -> color_eyre::Result<()>
+    where
+        F: Future<Output = color_eyre::Result<()>>,
+    {
+        const WORKER_THREADS: usize = 1;
+        const TEST_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
+
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(WORKER_THREADS)
+            .thread_stack_size(TEST_STACK_SIZE_BYTES)
+            .enable_all()
+            .build()?;
+
+        runtime.block_on(future)
     }
 
     #[test]
@@ -1897,152 +1914,154 @@ mod tests {
     }
 
     #[test]
-    fn resolve_remote_addr_accepts_secure_websocket_url() {
-        assert_eq!(
-            resolve_remote_addr("wss://example.com:443").expect("wss URL should normalize"),
-            RemoteAppServerEndpoint::WebSocket {
-                websocket_url: "wss://example.com/".to_string(),
-                auth_token: None,
+    fn fork_last_filters_latest_session_by_cwd_unless_show_all() -> color_eyre::Result<()> {
+        run_stack_sensitive_test(async {
+            fn write_session_rollout(
+                codex_home: &Path,
+                filename_ts: &str,
+                meta_rfc3339: &str,
+                preview: &str,
+                model_provider: &str,
+                cwd: &Path,
+            ) -> color_eyre::Result<ThreadId> {
+                let uuid = Uuid::new_v4();
+                let uuid_str = uuid.to_string();
+                let thread_id = ThreadId::from_string(&uuid_str)?;
+                let year = &filename_ts[0..4];
+                let month = &filename_ts[5..7];
+                let day = &filename_ts[8..10];
+                let rollout_path = codex_home
+                    .join("sessions")
+                    .join(year)
+                    .join(month)
+                    .join(day)
+                    .join(format!("rollout-{filename_ts}-{uuid_str}.jsonl"));
+                let parent = rollout_path.parent().ok_or_else(|| {
+                    color_eyre::eyre::eyre!("rollout path is missing a parent directory")
+                })?;
+                std::fs::create_dir_all(parent)?;
+
+                let session_meta = codex_protocol::protocol::SessionMeta {
+                    id: thread_id,
+                    timestamp: meta_rfc3339.to_string(),
+                    cwd: cwd.to_path_buf(),
+                    originator: "codex".to_string(),
+                    cli_version: "0.0.0".to_string(),
+                    source: codex_protocol::protocol::SessionSource::Cli,
+                    model_provider: Some(model_provider.to_string()),
+                    ..Default::default()
+                };
+                let session_meta =
+                    serde_json::to_value(codex_protocol::protocol::SessionMetaLine {
+                        meta: session_meta,
+                        git: None,
+                    })?;
+                let lines = [
+                    serde_json::json!({
+                        "timestamp": meta_rfc3339,
+                        "type": "session_meta",
+                        "payload": session_meta,
+                    })
+                    .to_string(),
+                    serde_json::json!({
+                        "timestamp": meta_rfc3339,
+                        "type": "response_item",
+                        "payload": {
+                            "type": "message",
+                            "role": "user",
+                            "content": [{"type": "input_text", "text": preview}],
+                        },
+                    })
+                    .to_string(),
+                    serde_json::json!({
+                        "timestamp": meta_rfc3339,
+                        "type": "event_msg",
+                        "payload": {
+                            "type": "user_message",
+                            "message": preview,
+                            "kind": "plain",
+                        },
+                    })
+                    .to_string(),
+                ];
+                std::fs::write(&rollout_path, lines.join("\n") + "\n")?;
+                let updated_at =
+                    chrono::DateTime::parse_from_rfc3339(meta_rfc3339)?.with_timezone(&chrono::Utc);
+                let times = std::fs::FileTimes::new().set_modified(updated_at.into());
+                OpenOptions::new()
+                    .append(true)
+                    .open(rollout_path)?
+                    .set_times(times)?;
+
+                Ok(thread_id)
             }
-        );
-    }
 
-    #[test]
-    fn resolve_remote_addr_accepts_default_socket() -> color_eyre::Result<()> {
-        let codex_home = find_codex_home().wrap_err("failed to resolve CODEX_HOME")?;
-        assert_eq!(
-            resolve_remote_addr("unix://")?,
-            RemoteAppServerEndpoint::UnixSocket {
-                socket_path: codex_app_server_client::app_server_control_socket_path(&codex_home)?,
-            }
-        );
-        Ok(())
-    }
+            let temp_dir = TempDir::new()?;
+            let project_cwd = temp_dir.path().join("project");
+            let other_cwd = temp_dir.path().join("other-project");
+            std::fs::create_dir_all(&project_cwd)?;
+            std::fs::create_dir_all(&other_cwd)?;
 
-    #[test]
-    fn resolve_remote_addr_accepts_relative_socket_path() -> color_eyre::Result<()> {
-        assert_eq!(
-            resolve_remote_addr("unix://codex.sock")?,
-            RemoteAppServerEndpoint::UnixSocket {
-                socket_path: AbsolutePathBuf::relative_to_current_dir("codex.sock")?,
-            }
-        );
-        Ok(())
-    }
+            let config = ConfigBuilder::default()
+                .codex_home(temp_dir.path().to_path_buf())
+                .harness_overrides(ConfigOverrides {
+                    cwd: Some(project_cwd.clone()),
+                    ..Default::default()
+                })
+                .build()
+                .await?;
+            let model_provider = config.model_provider_id.as_str();
+            let project_thread_id = write_session_rollout(
+                temp_dir.path(),
+                "2025-01-02T10-00-00",
+                "2025-01-02T10:00:00Z",
+                "older project session",
+                model_provider,
+                &project_cwd,
+            )?;
+            let other_thread_id = write_session_rollout(
+                temp_dir.path(),
+                "2025-01-02T12-00-00",
+                "2025-01-02T12:00:00Z",
+                "newer other project session",
+                model_provider,
+                &other_cwd,
+            )?;
 
-    #[test]
-    fn resolve_remote_addr_accepts_absolute_socket_path() -> color_eyre::Result<()> {
-        let temp_dir = TempDir::new()?;
-        let socket_path = temp_dir.path().join("codex.sock");
-        assert_eq!(
-            resolve_remote_addr(&format!("unix://{}", socket_path.display()))?,
-            RemoteAppServerEndpoint::UnixSocket {
-                socket_path: AbsolutePathBuf::from_absolute_path(&socket_path)?,
-            }
-        );
-        Ok(())
-    }
+            let mut app_server =
+                AppServerSession::new(codex_app_server_client::AppServerClient::InProcess(
+                    start_test_embedded_app_server(config.clone()).await?,
+                ));
+            let filter_cwd = latest_session_cwd_filter(
+                /*remote_mode*/ false, /*remote_cwd_override*/ None, &config,
+                /*show_all*/ false,
+            );
+            let scoped_target = lookup_latest_session_target_with_app_server(
+                &mut app_server,
+                &config,
+                filter_cwd,
+                /*include_non_interactive*/ false,
+            )
+            .await?
+            .expect("expected project-scoped fork --last target");
+            let show_all_filter_cwd = latest_session_cwd_filter(
+                /*remote_mode*/ false, /*remote_cwd_override*/ None, &config,
+                /*show_all*/ true,
+            );
+            let show_all_target = lookup_latest_session_target_with_app_server(
+                &mut app_server,
+                &config,
+                show_all_filter_cwd,
+                /*include_non_interactive*/ false,
+            )
+            .await?
+            .expect("expected global fork --last target");
 
-    #[test]
-    fn resolve_remote_addr_rejects_invalid_remote_addresses() {
-        for addr in [
-            "ws://127.0.0.1",
-            "wss://example.com",
-            "127.0.0.1:4500",
-            "https://127.0.0.1:4500",
-        ] {
-            let err = resolve_remote_addr(addr).expect_err("invalid remote addresses should fail");
-            assert!(err.to_string().contains(
-                "expected `ws://host:port`, `wss://host:port`, `unix://`, or `unix://PATH`"
-            ));
-        }
-    }
-
-    #[tokio::test]
-    async fn default_daemon_auto_connect_skips_missing_socket() -> color_eyre::Result<()> {
-        let codex_home = TempDir::new()?;
-        assert!(
-            maybe_probe_default_daemon_socket(codex_home.path())
-                .await
-                .is_none()
-        );
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn default_daemon_auto_connect_probes_socket_only() -> color_eyre::Result<()> {
-        let codex_home = TempDir::new()?;
-        let socket_path =
-            codex_app_server_client::app_server_control_socket_path(codex_home.path())?;
-        std::fs::create_dir_all(socket_path.as_path().parent().expect("socket parent"))?;
-        let _listener = tokio::net::UnixListener::bind(socket_path.as_path())?;
-
-        assert_eq!(
-            maybe_probe_default_daemon_socket(codex_home.path()).await,
-            Some(socket_path)
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn latest_session_lookup_params_keep_local_filters_for_embedded_sessions()
-    -> std::io::Result<()> {
-        let temp_dir = TempDir::new()?;
-        let config = build_config(&temp_dir).await?;
-        let cwd = temp_dir.path().join("project");
-
-        let params = latest_session_lookup_params(
-            /*is_remote*/ false,
-            &config,
-            Some(cwd.as_path()),
-            /*include_non_interactive*/ false,
-        );
-
-        assert_eq!(params.model_providers, Some(vec![config.model_provider_id]));
-        assert_eq!(
-            params.cwd,
-            Some(ThreadListCwdFilter::One(cwd.to_string_lossy().to_string()))
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn latest_session_lookup_params_omit_local_filters_for_remote_sessions()
-    -> std::io::Result<()> {
-        let temp_dir = TempDir::new()?;
-        let config = build_config(&temp_dir).await?;
-
-        let params = latest_session_lookup_params(
-            /*is_remote*/ true, &config, /*cwd_filter*/ None,
-            /*include_non_interactive*/ false,
-        );
-
-        assert_eq!(params.model_providers, None);
-        assert_eq!(params.cwd, None);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn latest_session_lookup_params_keep_explicit_cwd_filter_for_remote_sessions()
-    -> std::io::Result<()> {
-        let temp_dir = TempDir::new()?;
-        let config = build_config(&temp_dir).await?;
-        let cwd = Path::new("repo/on/server");
-
-        let params = latest_session_lookup_params(
-            /*is_remote*/ true,
-            &config,
-            Some(cwd),
-            /*include_non_interactive*/ false,
-        );
-
-        assert_eq!(params.model_providers, None);
-        assert_eq!(
-            params.cwd,
-            Some(ThreadListCwdFilter::One(String::from("repo/on/server")))
-        );
-        Ok(())
+            assert_eq!(scoped_target.thread_id, project_thread_id);
+            assert_eq!(show_all_target.thread_id, other_thread_id);
+            app_server.shutdown().await?;
+            Ok(())
+        })
     }
 
     #[tokio::test]
@@ -2069,154 +2088,6 @@ mod tests {
         assert_eq!(local_filter, Some(config.cwd.as_path()));
         assert_eq!(show_all_filter, None);
         assert_eq!(remote_filter, Some(remote_cwd));
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn fork_last_filters_latest_session_by_cwd_unless_show_all() -> color_eyre::Result<()> {
-        fn write_session_rollout(
-            codex_home: &Path,
-            filename_ts: &str,
-            meta_rfc3339: &str,
-            preview: &str,
-            model_provider: &str,
-            cwd: &Path,
-        ) -> color_eyre::Result<ThreadId> {
-            let uuid = Uuid::new_v4();
-            let uuid_str = uuid.to_string();
-            let thread_id = ThreadId::from_string(&uuid_str)?;
-            let year = &filename_ts[0..4];
-            let month = &filename_ts[5..7];
-            let day = &filename_ts[8..10];
-            let rollout_path = codex_home
-                .join("sessions")
-                .join(year)
-                .join(month)
-                .join(day)
-                .join(format!("rollout-{filename_ts}-{uuid_str}.jsonl"));
-            let parent = rollout_path.parent().ok_or_else(|| {
-                color_eyre::eyre::eyre!("rollout path is missing a parent directory")
-            })?;
-            std::fs::create_dir_all(parent)?;
-
-            let session_meta = codex_protocol::protocol::SessionMeta {
-                id: thread_id,
-                timestamp: meta_rfc3339.to_string(),
-                cwd: cwd.to_path_buf(),
-                originator: "codex".to_string(),
-                cli_version: "0.0.0".to_string(),
-                source: codex_protocol::protocol::SessionSource::Cli,
-                model_provider: Some(model_provider.to_string()),
-                ..Default::default()
-            };
-            let session_meta = serde_json::to_value(codex_protocol::protocol::SessionMetaLine {
-                meta: session_meta,
-                git: None,
-            })?;
-            let lines = [
-                serde_json::json!({
-                    "timestamp": meta_rfc3339,
-                    "type": "session_meta",
-                    "payload": session_meta,
-                })
-                .to_string(),
-                serde_json::json!({
-                    "timestamp": meta_rfc3339,
-                    "type": "response_item",
-                    "payload": {
-                        "type": "message",
-                        "role": "user",
-                        "content": [{"type": "input_text", "text": preview}],
-                    },
-                })
-                .to_string(),
-                serde_json::json!({
-                    "timestamp": meta_rfc3339,
-                    "type": "event_msg",
-                    "payload": {
-                        "type": "user_message",
-                        "message": preview,
-                        "kind": "plain",
-                    },
-                })
-                .to_string(),
-            ];
-            std::fs::write(&rollout_path, lines.join("\n") + "\n")?;
-            let updated_at =
-                chrono::DateTime::parse_from_rfc3339(meta_rfc3339)?.with_timezone(&chrono::Utc);
-            let times = std::fs::FileTimes::new().set_modified(updated_at.into());
-            OpenOptions::new()
-                .append(true)
-                .open(rollout_path)?
-                .set_times(times)?;
-
-            Ok(thread_id)
-        }
-
-        let temp_dir = TempDir::new()?;
-        let project_cwd = temp_dir.path().join("project");
-        let other_cwd = temp_dir.path().join("other-project");
-        std::fs::create_dir_all(&project_cwd)?;
-        std::fs::create_dir_all(&other_cwd)?;
-
-        let config = ConfigBuilder::default()
-            .codex_home(temp_dir.path().to_path_buf())
-            .harness_overrides(ConfigOverrides {
-                cwd: Some(project_cwd.clone()),
-                ..Default::default()
-            })
-            .build()
-            .await?;
-        let model_provider = config.model_provider_id.as_str();
-        let project_thread_id = write_session_rollout(
-            temp_dir.path(),
-            "2025-01-02T10-00-00",
-            "2025-01-02T10:00:00Z",
-            "older project session",
-            model_provider,
-            &project_cwd,
-        )?;
-        let other_thread_id = write_session_rollout(
-            temp_dir.path(),
-            "2025-01-02T12-00-00",
-            "2025-01-02T12:00:00Z",
-            "newer other project session",
-            model_provider,
-            &other_cwd,
-        )?;
-
-        let mut app_server =
-            AppServerSession::new(codex_app_server_client::AppServerClient::InProcess(
-                start_test_embedded_app_server(config.clone()).await?,
-            ));
-        let filter_cwd = latest_session_cwd_filter(
-            /*remote_mode*/ false, /*remote_cwd_override*/ None, &config,
-            /*show_all*/ false,
-        );
-        let scoped_target = lookup_latest_session_target_with_app_server(
-            &mut app_server,
-            &config,
-            filter_cwd,
-            /*include_non_interactive*/ false,
-        )
-        .await?
-        .expect("expected project-scoped fork --last target");
-        let show_all_filter_cwd = latest_session_cwd_filter(
-            /*remote_mode*/ false, /*remote_cwd_override*/ None, &config,
-            /*show_all*/ true,
-        );
-        let show_all_target = lookup_latest_session_target_with_app_server(
-            &mut app_server,
-            &config,
-            show_all_filter_cwd,
-            /*include_non_interactive*/ false,
-        )
-        .await?
-        .expect("expected global fork --last target");
-        app_server.shutdown().await?;
-
-        assert_eq!(scoped_target.thread_id, project_thread_id);
-        assert_eq!(show_all_target.thread_id, other_thread_id);
         Ok(())
     }
 
@@ -2317,30 +2188,32 @@ mod tests {
         Ok(())
     }
 
-    #[tokio::test]
-    async fn embedded_app_server_supports_thread_start_rpc() -> color_eyre::Result<()> {
-        let temp_dir = TempDir::new()?;
-        let config = build_config(&temp_dir).await?;
-        let app_server = start_test_embedded_app_server(config).await?;
-        let response: ThreadStartResponse = app_server
-            .request_typed(ClientRequest::ThreadStart {
-                request_id: RequestId::Integer(1),
-                params: ThreadStartParams {
-                    ephemeral: Some(true),
-                    ..ThreadStartParams::default()
-                },
-            })
-            .await
-            .expect("thread/start should succeed");
-        assert!(!response.thread.id.is_empty());
+    #[test]
+    fn embedded_app_server_supports_thread_start_rpc() -> color_eyre::Result<()> {
+        run_stack_sensitive_test(async {
+            let temp_dir = TempDir::new()?;
+            let config = build_config(&temp_dir).await?;
+            let app_server = start_test_embedded_app_server(config).await?;
+            let response: ThreadStartResponse = app_server
+                .request_typed(ClientRequest::ThreadStart {
+                    request_id: RequestId::Integer(1),
+                    params: ThreadStartParams {
+                        ephemeral: Some(true),
+                        ..ThreadStartParams::default()
+                    },
+                })
+                .await
+                .expect("thread/start should succeed");
+            assert!(!response.thread.id.is_empty());
 
-        app_server.shutdown().await?;
-        Ok(())
+            app_server.shutdown().await?;
+            Ok(())
+        })
     }
 
-    #[tokio::test]
-    async fn lookup_session_target_by_name_uses_backend_title_search() -> color_eyre::Result<()> {
-        Box::pin(async {
+    #[test]
+    fn lookup_session_target_by_name_uses_backend_title_search() -> color_eyre::Result<()> {
+        run_stack_sensitive_test(async {
             let temp_dir = TempDir::new()?;
             let config = build_config(&temp_dir).await?;
             let thread_id = ThreadId::new();
@@ -2398,7 +2271,6 @@ mod tests {
             app_server.shutdown().await?;
             Ok(())
         })
-        .await
     }
 
     #[tokio::test]

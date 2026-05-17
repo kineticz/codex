@@ -1,0 +1,230 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ProviderConnectTarget": {
+      "oneOf": [
+        {
+          "properties": {
+            "lookup": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "curated"
+              ],
+              "title": "CuratedProviderConnectTargetType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "lookup",
+            "type"
+          ],
+          "title": "CuratedProviderConnectTarget",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "auth": {
+              "$ref": "#/definitions/ProviderCustomAuth"
+            },
+            "displayName": {
+              "type": "string"
+            },
+            "endpoints": {
+              "items": {
+                "$ref": "#/definitions/ProviderEndpoint"
+              },
+              "type": "array"
+            },
+            "providerId": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "custom"
+              ],
+              "title": "CustomProviderConnectTargetType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "auth",
+            "displayName",
+            "endpoints",
+            "providerId",
+            "type"
+          ],
+          "title": "CustomProviderConnectTarget",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderCustomAuth": {
+      "oneOf": [
+        {
+          "properties": {
+            "envKey": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "envKeyInstructions": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "enum": [
+                "apiKey"
+              ],
+              "title": "ApiKeyProviderCustomAuthType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "ApiKeyProviderCustomAuth",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "none"
+              ],
+              "title": "NoneProviderCustomAuthType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "NoneProviderCustomAuth",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderEndpoint": {
+      "properties": {
+        "baseUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "supportsWebsockets": {
+          "type": "boolean"
+        },
+        "wireApi": {
+          "$ref": "#/definitions/ProviderWireApi"
+        }
+      },
+      "required": [
+        "supportsWebsockets",
+        "wireApi"
+      ],
+      "type": "object"
+    },
+    "ProviderSecretInput": {
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "apiKey"
+              ],
+              "title": "ApiKeyProviderSecretInputType",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "title": "ApiKeyProviderSecretInput",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "enum": [
+                "bearerToken"
+              ],
+              "title": "BearerTokenProviderSecretInputType",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "title": "BearerTokenProviderSecretInput",
+          "type": "object"
+        }
+      ]
+    },
+    "ProviderWireApi": {
+      "enum": [
+        "responses",
+        "anthropicMessages",
+        "openAiChatCompletions"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "baseUrl": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "defaultModel": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "secret": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ProviderSecretInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "setAsDefault": {
+      "type": "boolean"
+    },
+    "target": {
+      "$ref": "#/definitions/ProviderConnectTarget"
+    },
+    "wireApi": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ProviderWireApi"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "ProviderConnectParams",
+  "type": "object"
+}

@@ -785,6 +785,31 @@ client_request_definitions! {
         serialization: None,
         response: v2::ModelListResponse,
     },
+    ProviderList => "provider/list" {
+        params: v2::ProviderListParams,
+        serialization: global_shared_read("config"),
+        response: v2::ProviderListResponse,
+    },
+    ProviderRead => "provider/read" {
+        params: v2::ProviderReadParams,
+        serialization: global_shared_read("config"),
+        response: v2::ProviderReadResponse,
+    },
+    ProviderConnect => "provider/connect" {
+        params: v2::ProviderConnectParams,
+        serialization: global("config"),
+        response: v2::ProviderConnectResponse,
+    },
+    ProviderDisconnect => "provider/disconnect" {
+        params: v2::ProviderDisconnectParams,
+        serialization: global("config"),
+        response: v2::ProviderDisconnectResponse,
+    },
+    ProviderDefaultSet => "provider/default/set" {
+        params: v2::ProviderDefaultSetParams,
+        serialization: global("config"),
+        response: v2::ProviderDefaultSetResponse,
+    },
     ModelProviderCapabilitiesRead => "modelProvider/capabilities/read" {
         params: v2::ModelProviderCapabilitiesReadParams,
         serialization: None,

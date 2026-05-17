@@ -30,6 +30,7 @@ use crate::request_processors::MarketplaceRequestProcessor;
 use crate::request_processors::McpRequestProcessor;
 use crate::request_processors::PluginRequestProcessor;
 use crate::request_processors::ProcessExecRequestProcessor;
+use crate::request_processors::ProviderRequestProcessor;
 use crate::request_processors::RemoteControlRequestProcessor;
 use crate::request_processors::SearchRequestProcessor;
 use crate::request_processors::ThreadGoalRequestProcessor;
@@ -165,6 +166,7 @@ pub(crate) struct MessageProcessor {
     command_exec_processor: CommandExecRequestProcessor,
     process_exec_processor: ProcessExecRequestProcessor,
     config_processor: ConfigRequestProcessor,
+    provider_processor: ProviderRequestProcessor,
     environment_processor: EnvironmentRequestProcessor,
     external_agent_config_processor: ExternalAgentConfigRequestProcessor,
     feedback_processor: FeedbackRequestProcessor,
@@ -451,6 +453,8 @@ impl MessageProcessor {
             thread_manager.clone(),
             analytics_events_client,
         );
+        let provider_processor =
+            ProviderRequestProcessor::new(config_manager.clone(), config_processor.clone());
         let external_agent_config_processor = ExternalAgentConfigRequestProcessor::new(
             outgoing.clone(),
             Arc::clone(&thread_manager),
@@ -482,6 +486,7 @@ impl MessageProcessor {
             command_exec_processor,
             process_exec_processor,
             config_processor,
+            provider_processor,
             environment_processor,
             external_agent_config_processor,
             feedback_processor,
@@ -960,6 +965,21 @@ impl MessageProcessor {
                 .model_provider_capabilities_read()
                 .await
                 .map(|response| Some(response.into())),
+            ClientRequest::ProviderList { params, .. } => {
+                self.provider_processor.provider_list(params).await
+            }
+            ClientRequest::ProviderRead { params, .. } => {
+                self.provider_processor.provider_read(params).await
+            }
+            ClientRequest::ProviderConnect { params, .. } => {
+                self.provider_processor.provider_connect(params).await
+            }
+            ClientRequest::ProviderDisconnect { params, .. } => {
+                self.provider_processor.provider_disconnect(params).await
+            }
+            ClientRequest::ProviderDefaultSet { params, .. } => {
+                self.provider_processor.provider_default_set(params).await
+            }
             ClientRequest::ThreadStart { params, .. } => {
                 self.thread_processor
                     .thread_start(
