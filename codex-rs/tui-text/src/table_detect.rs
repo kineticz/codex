@@ -35,7 +35,7 @@
 /// escaped pipes inside the returned segments because callers only care about
 /// whether the line can participate in a table, not how the cell text should
 /// finally be displayed.
-pub(crate) fn parse_table_segments(line: &str) -> Option<Vec<&str>> {
+pub fn parse_table_segments(line: &str) -> Option<Vec<&str>> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         return None;
@@ -85,7 +85,7 @@ fn split_unescaped_pipe(content: &str) -> Vec<&str> {
 /// Whether `line` looks like a table header row (has pipe-separated
 /// segments with at least one non-empty cell).
 #[inline]
-pub(crate) fn is_table_header_line(line: &str) -> bool {
+pub fn is_table_header_line(line: &str) -> bool {
     parse_table_segments(line).is_some_and(|segments| segments.iter().any(|s| !s.is_empty()))
 }
 
@@ -105,7 +105,7 @@ fn is_table_delimiter_segment(segment: &str) -> bool {
 /// Whether `line` is a valid table delimiter row (every segment passes
 /// [`is_table_delimiter_segment`]).
 #[inline]
-pub(crate) fn is_table_delimiter_line(line: &str) -> bool {
+pub fn is_table_delimiter_line(line: &str) -> bool {
     parse_table_segments(line)
         .is_some_and(|segments| segments.into_iter().all(is_table_delimiter_segment))
 }
@@ -121,7 +121,7 @@ pub(crate) fn is_table_delimiter_line(line: &str) -> bool {
 /// ignored by the table scanner because their pipe characters are code, not
 /// table syntax.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FenceKind {
+pub enum FenceKind {
     /// Not inside any fenced code block.
     Outside,
     /// Inside a `` ```md `` or `` ```markdown `` fence.
@@ -140,13 +140,13 @@ pub(crate) enum FenceKind {
 /// The tracker reports the fence context that applies to the current line
 /// before that line mutates the state. Callers rely on that when deciding
 /// whether the current raw line can open or continue a table.
-pub(crate) struct FenceTracker {
+pub struct FenceTracker {
     state: Option<(char, usize, FenceKind)>,
 }
 
 impl FenceTracker {
     #[inline]
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self { state: None }
     }
 
@@ -154,7 +154,7 @@ impl FenceTracker {
     ///
     /// Lines with >3 leading spaces are ignored (indented code blocks, not
     /// fences).  Blockquote prefixes (`>`) are stripped before scanning.
-    pub(crate) fn advance(&mut self, raw_line: &str) {
+    pub fn advance(&mut self, raw_line: &str) {
         let leading_spaces = raw_line
             .as_bytes()
             .iter()
@@ -189,7 +189,7 @@ impl FenceTracker {
 
     /// Current fence context for the most-recently-advanced line.
     #[inline]
-    pub(crate) fn kind(&self) -> FenceKind {
+    pub fn kind(&self) -> FenceKind {
         self.state.map_or(FenceKind::Outside, |(_, _, k)| k)
     }
 }
@@ -200,7 +200,7 @@ impl FenceTracker {
 /// The input should already have leading whitespace and blockquote prefixes
 /// stripped.
 #[inline]
-pub(crate) fn parse_fence_marker(line: &str) -> Option<(char, usize)> {
+pub fn parse_fence_marker(line: &str) -> Option<(char, usize)> {
     let first = line.as_bytes().first().copied()?;
     if first != b'`' && first != b'~' {
         return None;
@@ -216,7 +216,7 @@ pub(crate) fn parse_fence_marker(line: &str) -> Option<(char, usize)> {
 ///
 /// Matches `md` and `markdown` (case-insensitive).
 #[inline]
-pub(crate) fn is_markdown_fence_info(trimmed_line: &str, marker_len: usize) -> bool {
+pub fn is_markdown_fence_info(trimmed_line: &str, marker_len: usize) -> bool {
     let info = trimmed_line[marker_len..]
         .split_whitespace()
         .next()
@@ -229,7 +229,7 @@ pub(crate) fn is_markdown_fence_info(trimmed_line: &str, marker_len: usize) -> b
 /// Tables can appear inside blockquotes (`> | A | B |`), so the holdback
 /// scanner must strip these markers before checking for table syntax.
 #[inline]
-pub(crate) fn strip_blockquote_prefix(line: &str) -> &str {
+pub fn strip_blockquote_prefix(line: &str) -> &str {
     let mut rest = line.trim_start();
     loop {
         let Some(stripped) = rest.strip_prefix('>') else {

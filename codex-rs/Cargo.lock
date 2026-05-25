@@ -3830,6 +3830,7 @@ dependencies = [
  "codex-shell-command",
  "codex-state",
  "codex-terminal-detection",
+ "codex-tui-text",
  "codex-utils-absolute-path",
  "codex-utils-approval-presets",
  "codex-utils-cargo-bin",
@@ -3874,7 +3875,6 @@ dependencies = [
  "strum 0.27.2",
  "strum_macros 0.28.0",
  "supports-color 3.0.2",
- "syntect",
  "tempfile",
  "textwrap 0.16.2",
  "thiserror 2.0.18",
@@ -3885,7 +3885,6 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
- "two-face",
  "unicode-segmentation",
  "unicode-width 0.2.1",
  "url",
@@ -3897,6 +3896,32 @@ dependencies = [
  "windows-sys 0.52.0",
  "winsplit",
  "wiremock",
+]
+
+[[package]]
+name = "codex-tui-text"
+version = "0.0.0"
+dependencies = [
+ "codex-utils-string",
+ "crossterm",
+ "dirs",
+ "insta",
+ "itertools 0.14.0",
+ "libc",
+ "pretty_assertions",
+ "pulldown-cmark",
+ "ratatui",
+ "regex-lite",
+ "supports-color 3.0.2",
+ "syntect",
+ "tempfile",
+ "textwrap 0.16.2",
+ "tokio",
+ "tracing",
+ "two-face",
+ "unicode-width 0.2.1",
+ "url",
+ "urlencoding",
 ]
 
 [[package]]

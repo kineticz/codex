@@ -30,7 +30,7 @@ use crate::table_detect;
 ///
 /// Callers that already know the session working directory should pass it here so streamed and
 /// non-streamed rendering show the same relative path text even if the process cwd differs.
-pub(crate) fn append_markdown(
+pub fn append_markdown(
     markdown_source: &str,
     width: Option<usize>,
     cwd: Option<&Path>,
@@ -41,7 +41,7 @@ pub(crate) fn append_markdown(
         width,
         cwd,
     );
-    crate::render::line_utils::push_owned_lines(&rendered.lines, lines);
+    crate::line_utils::push_owned_lines(&rendered.lines, lines);
 }
 
 /// Render an agent message to styled ratatui lines.
@@ -50,8 +50,12 @@ pub(crate) fn append_markdown(
 /// wrapped in `` ```md `` fences are rendered as native tables rather than code blocks.
 /// Non-markdown fences (e.g. `rust`, `sh`) are left
 /// intact.
-#[cfg(test)]
-pub(crate) fn append_markdown_agent(
+// Convenience wrapper around `append_markdown_agent_with_cwd` that elides the
+// `cwd` parameter. Used by streaming-controller tests in `codex-tui`; since
+// it's reached from a different crate, the `#[cfg(test)]` gate has been
+// removed (the body is trivial and the previous gating was no-op-equivalent
+// in release builds).
+pub fn append_markdown_agent(
     markdown_source: &str,
     width: Option<usize>,
     lines: &mut Vec<Line<'static>>,
@@ -60,7 +64,7 @@ pub(crate) fn append_markdown_agent(
 }
 
 /// Render an agent message while resolving local file links relative to `cwd`.
-pub(crate) fn append_markdown_agent_with_cwd(
+pub fn append_markdown_agent_with_cwd(
     markdown_source: &str,
     width: Option<usize>,
     cwd: Option<&Path>,
@@ -69,7 +73,7 @@ pub(crate) fn append_markdown_agent_with_cwd(
     let normalized = unwrap_markdown_fences(markdown_source);
     let rendered =
         crate::markdown_render::render_markdown_text_with_width_and_cwd(&normalized, width, cwd);
-    crate::render::line_utils::push_owned_lines(&rendered.lines, lines);
+    crate::line_utils::push_owned_lines(&rendered.lines, lines);
 }
 
 /// Strip `` ```md ``/`` ```markdown `` fences that contain tables, emitting their content as bare

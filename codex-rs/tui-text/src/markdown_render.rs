@@ -36,9 +36,9 @@
 //! column's header token width.  When even 3-char-wide columns cannot fit,
 //! the table falls back to pipe-delimited format.
 
-use crate::render::highlight::highlight_code_to_lines;
-use crate::render::line_utils::line_to_static;
-use crate::render::line_utils::push_owned_lines;
+use crate::highlight::highlight_code_to_lines;
+use crate::line_utils::line_to_static;
+use crate::line_utils::push_owned_lines;
 use crate::wrapping::RtOptions;
 use crate::wrapping::adaptive_wrap_line;
 use crate::wrapping::word_wrap_line;
@@ -270,7 +270,7 @@ pub fn render_markdown_text(input: &str) -> Text<'static> {
 /// `None` keeps intrinsic line widths and disables width-driven wrapping in the
 /// markdown writer. Local file links render relative to the current process
 /// working directory.
-pub(crate) fn render_markdown_text_with_width(input: &str, width: Option<usize>) -> Text<'static> {
+pub fn render_markdown_text_with_width(input: &str, width: Option<usize>) -> Text<'static> {
     let cwd = std::env::current_dir().ok();
     render_markdown_text_with_width_and_cwd(input, width, cwd.as_deref())
 }
@@ -280,7 +280,7 @@ pub(crate) fn render_markdown_text_with_width(input: &str, width: Option<usize>)
 /// The `cwd` parameter controls how absolute local targets are shortened before display. Passing
 /// the session cwd keeps full renders, history cells, and streamed deltas visually aligned even
 /// when rendering happens away from the process cwd.
-pub(crate) fn render_markdown_text_with_width_and_cwd(
+pub fn render_markdown_text_with_width_and_cwd(
     input: &str,
     width: Option<usize>,
     cwd: Option<&Path>,

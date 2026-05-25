@@ -34,12 +34,12 @@ use textwrap::WordSeparator;
 use textwrap::core::Word;
 use textwrap::core::display_width;
 
-use crate::render::line_utils::push_owned_lines;
+use crate::line_utils::push_owned_lines;
 
 /// Returns byte-ranges into `text` for each wrapped line, including
 /// trailing whitespace and a +1 sentinel byte. Used by the textarea
 /// cursor-position logic.
-pub(crate) fn wrap_ranges<'a, O>(text: &str, width_or_options: O) -> Vec<Range<usize>>
+pub fn wrap_ranges<'a, O>(text: &str, width_or_options: O) -> Vec<Range<usize>>
 where
     O: Into<Options<'a>>,
 {
@@ -82,7 +82,7 @@ where
 /// Like `wrap_ranges` but returns ranges without trailing whitespace and
 /// without the sentinel extra byte. Suitable for general wrapping where
 /// trailing spaces should not be preserved.
-pub(crate) fn wrap_ranges_trim<'a, O>(text: &str, width_or_options: O) -> Vec<Range<usize>>
+pub fn wrap_ranges_trim<'a, O>(text: &str, width_or_options: O) -> Vec<Range<usize>>
 where
     O: Into<Options<'a>>,
 {
@@ -205,7 +205,7 @@ fn map_owned_wrapped_line_to_range(
 /// Returns `true` if any whitespace-delimited token in `line` looks like a URL.
 ///
 /// Concatenates all span contents and delegates to [`text_contains_url_like`].
-pub(crate) fn line_contains_url_like(line: &Line<'_>) -> bool {
+pub fn line_contains_url_like(line: &Line<'_>) -> bool {
     let text: String = line
         .spans
         .iter()
@@ -219,7 +219,7 @@ pub(crate) fn line_contains_url_like(line: &Line<'_>) -> bool {
 ///
 /// Decorative marker tokens (for example list prefixes like `-`, `1.`, `|`,
 /// `│`) are ignored for the non-URL side of this check.
-pub(crate) fn line_has_mixed_url_and_non_url_tokens(line: &Line<'_>) -> bool {
+pub fn line_has_mixed_url_and_non_url_tokens(line: &Line<'_>) -> bool {
     let text: String = line
         .spans
         .iter()
@@ -239,7 +239,7 @@ pub(crate) fn line_has_mixed_url_and_non_url_tokens(line: &Line<'_>) -> bool {
 /// checking. Tokens that look like file paths (`src/main.rs`, `foo/bar`)
 /// are intentionally rejected — the host portion must be a valid domain
 /// name (with a recognized TLD), an IPv4 address, or `localhost`.
-pub(crate) fn text_contains_url_like(text: &str) -> bool {
+pub fn text_contains_url_like(text: &str) -> bool {
     text.split_ascii_whitespace().any(is_url_like_token)
 }
 
@@ -490,7 +490,7 @@ fn is_domain_label(label: &str) -> bool {
 /// not treated as break points), disables `break_words`, and prevents
 /// per-word hyphenation. Mixed URL/prose lines use a dedicated wrapper
 /// so normal prose can still wrap cleanly around the preserved URL token.
-pub(crate) fn url_preserving_wrap_options<'a>(opts: RtOptions<'a>) -> RtOptions<'a> {
+pub fn url_preserving_wrap_options<'a>(opts: RtOptions<'a>) -> RtOptions<'a> {
     opts.word_separator(textwrap::WordSeparator::AsciiSpace)
         .word_splitter(textwrap::WordSplitter::NoHyphenation)
         .break_words(/*break_words*/ false)
@@ -505,7 +505,7 @@ pub(crate) fn url_preserving_wrap_options<'a>(opts: RtOptions<'a>) -> RtOptions<
 /// lines use a token-aware wrapper so ordinary prose still moves as whole words
 /// while a genuinely overlong non-URL token can still split if needed.
 #[must_use]
-pub(crate) fn adaptive_wrap_line<'a>(line: &'a Line<'a>, base: RtOptions<'a>) -> Vec<Line<'a>> {
+pub fn adaptive_wrap_line<'a>(line: &'a Line<'a>, base: RtOptions<'a>) -> Vec<Line<'a>> {
     if !line_contains_url_like(line) {
         return word_wrap_line(line, base);
     }
@@ -525,7 +525,7 @@ pub(crate) fn adaptive_wrap_line<'a>(line: &'a Line<'a>, base: RtOptions<'a>) ->
 /// This is the multi-line counterpart to [`adaptive_wrap_line`] and is
 /// the primary wrapping entry point for most history-cell rendering.
 #[allow(private_bounds)]
-pub(crate) fn adaptive_wrap_lines<'a, I, L>(
+pub fn adaptive_wrap_lines<'a, I, L>(
     lines: I,
     width_or_options: RtOptions<'a>,
 ) -> Vec<Line<'static>>
@@ -656,7 +656,7 @@ impl<'a> RtOptions<'a> {
 }
 
 #[must_use]
-pub(crate) fn word_wrap_line<'a, O>(line: &'a Line<'a>, width_or_options: O) -> Vec<Line<'a>>
+pub fn word_wrap_line<'a, O>(line: &'a Line<'a>, width_or_options: O) -> Vec<Line<'a>>
 where
     O: Into<RtOptions<'a>>,
 {
@@ -981,7 +981,7 @@ impl<'a> IntoLineInput<'a> for Vec<Span<'a>> {
 /// Wrap a sequence of lines, applying the initial indent only to the very first
 /// output line, and using the subsequent indent for all later wrapped pieces.
 #[allow(private_bounds)] // IntoLineInput isn't public, but it doesn't really need to be.
-pub(crate) fn word_wrap_lines<'a, I, O, L>(lines: I, width_or_options: O) -> Vec<Line<'static>>
+pub fn word_wrap_lines<'a, I, O, L>(lines: I, width_or_options: O) -> Vec<Line<'static>>
 where
     I: IntoIterator<Item = L>,
     L: IntoLineInput<'a>,
@@ -1008,7 +1008,7 @@ where
 }
 
 #[allow(dead_code)]
-pub(crate) fn word_wrap_lines_borrowed<'a, I, O>(lines: I, width_or_options: O) -> Vec<Line<'a>>
+pub fn word_wrap_lines_borrowed<'a, I, O>(lines: I, width_or_options: O) -> Vec<Line<'a>>
 where
     I: IntoIterator<Item = &'a Line<'a>>,
     O: Into<RtOptions<'a>>,

@@ -27,7 +27,7 @@ use crate::markdown;
 /// The collector does not parse markdown in production. It only defines stable source boundaries;
 /// rendering lives in the stream controllers so width changes can re-render from one accumulated
 /// source string.
-pub(crate) struct MarkdownStreamCollector {
+pub struct MarkdownStreamCollector {
     buffer: String,
     committed_source_len: usize,
     #[cfg(test)]
@@ -135,9 +135,7 @@ impl MarkdownStreamCollector {
         markdown::append_markdown(&source, self.width, Some(self.cwd.as_path()), &mut rendered);
         let mut complete_line_count = rendered.len();
         if complete_line_count > 0
-            && crate::render::line_utils::is_blank_line_spaces_only(
-                &rendered[complete_line_count - 1],
-            )
+            && crate::line_utils::is_blank_line_spaces_only(&rendered[complete_line_count - 1])
         {
             complete_line_count -= 1;
         }
@@ -199,10 +197,7 @@ fn test_cwd() -> PathBuf {
 }
 
 #[cfg(test)]
-pub(crate) fn simulate_stream_markdown_for_tests(
-    deltas: &[&str],
-    finalize: bool,
-) -> Vec<Line<'static>> {
+pub fn simulate_stream_markdown_for_tests(deltas: &[&str], finalize: bool) -> Vec<Line<'static>> {
     let mut collector = MarkdownStreamCollector::new(/*width*/ None, &test_cwd());
     let mut out = Vec::new();
     for d in deltas {

@@ -28,15 +28,15 @@ mod imp {
     use ratatui::layout::Position;
 
     /// Default wall-clock budget for each startup probe group.
-    pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_millis(100);
+    pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(100);
 
     /// Default terminal foreground and background colors reported by OSC 10 and OSC 11.
     #[derive(Debug, Clone, Copy, Eq, PartialEq)]
-    pub(crate) struct DefaultColors {
+    pub struct DefaultColors {
         /// Default foreground color as an 8-bit RGB tuple.
-        pub(crate) fg: (u8, u8, u8),
+        pub fg: (u8, u8, u8),
         /// Default background color as an 8-bit RGB tuple.
-        pub(crate) bg: (u8, u8, u8),
+        pub bg: (u8, u8, u8),
     }
 
     /// Temporary terminal handle used while a startup probe owns terminal input.
@@ -202,7 +202,7 @@ mod imp {
     ///
     /// A timeout or a non-CPR response is not fatal. Callers should treat `Ok(None)` as "terminal
     /// did not answer this optional query" and choose a conservative fallback.
-    pub(crate) fn cursor_position(timeout: Duration) -> io::Result<Option<Position>> {
+    pub fn cursor_position(timeout: Duration) -> io::Result<Option<Position>> {
         let mut tty = Tty::open()?;
         tty.write_all(b"\x1B[6n")?;
         let Some(response) = read_until(&mut tty, timeout, parse_cursor_position)? else {
@@ -217,7 +217,7 @@ mod imp {
     /// response from either slot returns `Ok(None)`. Both queries are sent before reading so a
     /// terminal that supports palette replies gets the full bounded window to return both values,
     /// while unsupported terminals still pay one bounded wait instead of one wait per slot.
-    pub(crate) fn default_colors(timeout: Duration) -> io::Result<Option<DefaultColors>> {
+    pub fn default_colors(timeout: Duration) -> io::Result<Option<DefaultColors>> {
         let mut tty = Tty::open()?;
         tty.write_all(b"\x1B]10;?\x1B\\\x1B]11;?\x1B\\")?;
         let Some(colors) = read_until(&mut tty, timeout, parse_default_colors)? else {
@@ -232,7 +232,7 @@ mod imp {
     /// fallback. A PDA response proves that the terminal answered but does not prove that keyboard
     /// enhancement is unsupported until the bounded wait has expired; flags that arrive later in
     /// the same deadline must still win.
-    pub(crate) fn keyboard_enhancement_supported(timeout: Duration) -> io::Result<Option<bool>> {
+    pub fn keyboard_enhancement_supported(timeout: Duration) -> io::Result<Option<bool>> {
         let mut tty = Tty::open()?;
         tty.write_all(b"\x1B[?u\x1B[c")?;
         read_keyboard_enhancement_supported(&mut tty, timeout)
@@ -560,4 +560,4 @@ mod imp {
 }
 
 #[cfg(unix)]
-pub(crate) use imp::*;
+pub use imp::*;

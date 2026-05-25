@@ -1,3 +1,41 @@
+# Override any user-level `rustc-wrapper = "sccache"` (or similar) for this
+# workspace: sccache currently has a ~0% Rust cache hit-rate for these crates
+# (verified via `sccache --show-stats`) so the wrapper adds per-invocation
+# overhead to every incremental rustc call without any caching benefit.
+# Setting an empty string disables wrapping for this workspace only.
+[build]
+rustc-wrapper = ""
+
+# Linux: use the `mold` linker via clang for dramatically faster incremental
+# link times in dev/test builds. Both `clang` and `mold` are expected to be on
+# PATH; if either is missing the override can be deleted/commented out without
+# affecting cross-platform behavior.
+#
+# - `-Zshare-generics=y` lets each crate reuse generic instantiations from its
+#   dependencies, reducing total monomorphisation work. Nightly only.
+# - `-Zthreads=8` runs the rustc frontend (parsing/lowering/type checking) in
+#   parallel for nightly toolchains, which is a meaningful win in this
+#   workspace because several leaf crates (`codex-core`, `codex-tui`,
+#   `codex-app-server`) are large and single-codegen-unit bottlenecks.
+#
+# These `-Z` flags are no-ops/unsupported on stable; the repo pins nightly via
+# `rust-toolchain.toml` so they apply unconditionally.
+[target.x86_64-unknown-linux-gnu]
+linker = "clang"
+rustflags = [
+    "-C", "link-arg=-fuse-ld=mold",
+    "-Z", "share-generics=y",
+    "-Z", "threads=8",
+]
+
+[target.aarch64-unknown-linux-gnu]
+linker = "clang"
+rustflags = [
+    "-C", "link-arg=-fuse-ld=mold",
+    "-Z", "share-generics=y",
+    "-Z", "threads=8",
+]
+
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "link-arg=/STACK:8388608"]
 

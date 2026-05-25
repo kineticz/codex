@@ -1,7 +1,10 @@
 use ratatui::layout::Rect;
 
-pub(crate) mod highlight;
-pub(crate) mod line_utils;
+// `highlight` and `line_utils` were extracted into `codex-tui-text`. Keeping
+// the `crate::render::{highlight, line_utils}` paths working via re-export
+// means none of the ~50 call sites elsewhere in `codex-tui` need updating.
+pub(crate) use codex_tui_text::highlight;
+pub(crate) use codex_tui_text::line_utils;
 pub(crate) mod renderable;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

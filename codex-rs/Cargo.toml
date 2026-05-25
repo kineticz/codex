@@ -76,6 +76,7 @@ members = [
     "stdio-to-uds",
     "otel",
     "tui",
+    "tui-text",
     "tools",
     "v8-poc",
     "utils/absolute-path",
@@ -214,6 +215,7 @@ codex-test-binary-support = { path = "test-binary-support" }
 codex-thread-store = { path = "thread-store" }
 codex-tools = { path = "tools" }
 codex-tui = { path = "tui" }
+codex-tui-text = { path = "tui-text" }
 codex-uds = { path = "uds" }
 codex-utils-absolute-path = { path = "utils/absolute-path" }
 codex-utils-approval-presets = { path = "utils/approval-presets" }
@@ -483,6 +485,11 @@ ignored = [
 # Keep line tables/backtraces while avoiding expensive full variable debug info
 # across local dev builds.
 debug = "limited"
+# On Linux/macOS, write debug info to separate `.dwo`/`.dSYM` files so the
+# linker doesn't have to copy/repack megabytes of debuginfo into the final
+# binary on every incremental rebuild. On Windows this key is ignored.
+split-debuginfo = "unpacked"
+
 
 [profile.dev-small]
 inherits = "dev"

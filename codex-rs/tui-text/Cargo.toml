@@ -1,0 +1,48 @@
+[package]
+name = "codex-tui-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+# Low-level text rendering primitives shared by the TUI. Pulled out of
+# `codex-tui` to shrink that crate's compile unit and let edits to the
+# rendering layer rebuild in isolation. Keep this dependency footprint
+# minimal -- this crate must remain a leaf in the workspace graph.
+[dependencies]
+codex-utils-string = { workspace = true }
+crossterm = { workspace = true }
+dirs = { workspace = true }
+pulldown-cmark = { workspace = true }
+ratatui = { workspace = true, features = [
+    "scrolling-regions",
+    "unstable-backend-writer",
+    "unstable-rendered-line-info",
+    "unstable-widget-ref",
+] }
+regex-lite = { workspace = true }
+supports-color = { workspace = true }
+syntect = { workspace = true }
+textwrap = { workspace = true }
+tracing = { workspace = true }
+two-face = { version = "0.5", default-features = false, features = [
+    "syntect-default-onig",
+] }
+unicode-width = { workspace = true }
+url = { workspace = true }
+urlencoding = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+insta = { workspace = true }
+itertools = { workspace = true }
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

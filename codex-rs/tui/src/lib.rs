@@ -111,7 +111,7 @@ mod cli;
 mod clipboard_copy;
 mod clipboard_paste;
 mod collaboration_modes;
-mod color;
+// `color` lives in the `codex-tui-text` crate now; re-exported below.
 pub(crate) mod custom_terminal;
 mod pets;
 pub use custom_terminal::Terminal;
@@ -138,13 +138,18 @@ pub use insert_history::insert_history_lines;
 mod key_hint;
 mod keymap;
 mod keymap_setup;
-mod line_truncation;
+// `line_truncation`, `markdown`, `markdown_render`, and `markdown_stream`
+// were extracted into the `codex-tui-text` crate. The re-exports below put
+// them back under their historical `crate::*` paths so existing callers
+// (and the `pub use markdown_render::render_markdown_text` line below) stay
+// unchanged. See `codex-rs/tui-text/src/lib.rs`.
+pub(crate) use codex_tui_text::line_truncation;
+pub(crate) use codex_tui_text::markdown;
+pub(crate) use codex_tui_text::markdown_render;
+pub(crate) use codex_tui_text::markdown_stream;
 pub(crate) mod live_wrap;
 pub use live_wrap::RowBuilder;
 mod local_chatgpt_auth;
-mod markdown;
-mod markdown_render;
-mod markdown_stream;
 mod mention_codec;
 mod model_catalog;
 mod model_migration;
@@ -174,8 +179,8 @@ mod status;
 mod status_indicator_widget;
 mod streaming;
 mod style;
-mod terminal_palette;
-mod terminal_probe;
+pub(crate) use codex_tui_text::terminal_palette;
+pub(crate) use codex_tui_text::terminal_probe;
 mod terminal_title;
 mod text_formatting;
 mod theme_picker;
@@ -255,9 +260,9 @@ mod voice {
     }
 }
 
-mod wrapping;
-
-mod table_detect;
+pub(crate) use codex_tui_text::color;
+pub(crate) use codex_tui_text::table_detect;
+pub(crate) use codex_tui_text::wrapping;
 #[cfg(test)]
 pub(crate) mod test_backend;
 #[cfg(test)]
