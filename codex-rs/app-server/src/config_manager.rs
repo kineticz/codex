@@ -1,5 +1,4 @@
 use codex_arg0::Arg0DispatchPaths;
-use codex_cloud_requirements::cloud_requirements_loader;
 use codex_config::CloudRequirementsLoader;
 use codex_config::ConfigLayerStack;
 use codex_config::LoaderOverrides;
@@ -92,13 +91,13 @@ impl ConfigManager {
 
     pub(crate) fn replace_cloud_requirements_loader(
         &self,
-        auth_manager: Arc<AuthManager>,
-        chatgpt_base_url: String,
+        _auth_manager: Arc<AuthManager>,
+        _chatgpt_base_url: String,
     ) {
-        let loader =
-            cloud_requirements_loader(auth_manager, chatgpt_base_url, self.codex_home.clone());
+        // cloud-requirements support removed from this fork; keep the default
+        // (no-op) loader so callers in `account_processor` don't need to know.
         if let Ok(mut guard) = self.cloud_requirements.write() {
-            *guard = loader;
+            *guard = CloudRequirementsLoader::default();
         } else {
             warn!("failed to update cloud requirements loader");
         }

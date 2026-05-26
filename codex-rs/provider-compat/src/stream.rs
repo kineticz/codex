@@ -458,6 +458,32 @@ async fn process_anthropic_sse(
                                 .thinking_blocks
                                 .insert(index, AnthropicThinkingState::default());
                         }
+                        Some("redacted_thinking") => {
+                            if !state.thinking_item_sent {
+                                if tx_event
+                                    .send(Ok(ResponseEvent::OutputItemAdded(
+                                        empty_assistant_message(),
+                                    )))
+                                    .await
+                                    .is_err()
+                                {
+                                    return;
+                                }
+                                state.thinking_item_sent = true;
+                            }
+                            let data = block
+                                .get("data")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string();
+                            state.thinking_blocks.insert(
+                                index,
+                                AnthropicThinkingState {
+                                    redacted_data: Some(data),
+                                    ..AnthropicThinkingState::default()
+                                },
+                            );
+                        }
                         Some("tool_use") => {
                             let call_id = block
                                 .get("id")
@@ -554,6 +580,15 @@ async fn process_anthropic_sse(
                                 }
                             }
                         }
+                        Some("signature_delta") => {
+                            let signature = delta
+                                .get("signature")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default();
+                            if let Some(block) = state.thinking_blocks.get_mut(&index) {
+                                block.signature.push_str(signature);
+                            }
+                        }
                         Some("input_json_delta") => {
                             let partial = delta
                                 .get("partial_json")
@@ -623,21 +658,27 @@ async fn finalize_anthropic_state(
         return;
     }
 
-    let thinking_text: String = state
-        .thinking_blocks
-        .values()
-        .map(|block| block.text.as_str())
-        .collect::<Vec<_>>()
-        .join("");
-    if !thinking_text.is_empty() {
+    for block in state.thinking_blocks.values() {
+        let content = if block.text.is_empty() {
+            None
+        } else {
+            Some(vec![ReasoningItemContent::Text {
+                text: block.text.clone(),
+            }])
+        };
+        let encrypted_content = encode_anthropic_thinking_envelope(
+            block.signature.as_str(),
+            block.redacted_data.as_deref(),
+        );
+        if content.is_none() && encrypted_content.is_none() {
+            continue;
+        }
         if tx_event
             .send(Ok(ResponseEvent::OutputItemDone(ResponseItem::Reasoning {
                 id: String::new(),
                 summary: Vec::new(),
-                content: Some(vec![ReasoningItemContent::Text {
-                    text: thinking_text,
-                }]),
-                encrypted_content: None,
+                content,
+                encrypted_content,
             })))
             .await
             .is_err()
@@ -769,6 +810,39 @@ fn parse_arguments_value(arguments: &str) -> Value {
     serde_json::from_str(arguments).unwrap_or_else(|_| Value::String(arguments.to_string()))
 }
 
+/// Encode the Anthropic-specific `thinking` block metadata (signature and/or
+/// redacted data) into a JSON envelope stored in `ResponseItem::Reasoning`'s
+/// `encrypted_content`. We round-trip the same envelope back into a `thinking`
+/// or `redacted_thinking` content block on the next request. Returns `None`
+/// when there is nothing provider-specific to round-trip.
+pub(crate) fn encode_anthropic_thinking_envelope(
+    signature: &str,
+    redacted_data: Option<&str>,
+) -> Option<String> {
+    let mut envelope = serde_json::Map::new();
+    if !signature.is_empty() {
+        envelope.insert(
+            "signature".to_string(),
+            Value::String(signature.to_string()),
+        );
+    }
+    if let Some(data) = redacted_data
+        && !data.is_empty()
+    {
+        envelope.insert("redacted_data".to_string(), Value::String(data.to_string()));
+    }
+    if envelope.is_empty() {
+        return None;
+    }
+    let outer = serde_json::Map::from_iter([(
+        ANTHROPIC_THINKING_ENVELOPE_KEY.to_string(),
+        Value::Object(envelope),
+    )]);
+    Some(Value::Object(outer).to_string())
+}
+
+pub(crate) const ANTHROPIC_THINKING_ENVELOPE_KEY: &str = "anthropic_thinking";
+
 #[derive(Default)]
 struct ChatState {
     created_sent: bool,
@@ -830,6 +904,8 @@ struct TextBlockState {
 #[derive(Default)]
 struct AnthropicThinkingState {
     text: String,
+    signature: String,
+    redacted_data: Option<String>,
 }
 
 struct AnthropicToolState {
@@ -1059,6 +1135,57 @@ mod tests {
             ResponseEvent::Completed { response_id, token_usage: Some(token_usage), end_turn: Some(false) }
                 if response_id == "msg_1" && token_usage.total_tokens == 17
         )));
+    }
+
+    #[tokio::test]
+    async fn parses_anthropic_thinking_block_with_signature() {
+        let payload = concat!(
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_t\",\"model\":\"claude-3-7\",\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\n\n",
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"deliberating\"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig-xyz\"}}\n\n",
+            "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+            "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done\"}}\n\n",
+            "data: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":4}}\n\n",
+            "data: {\"type\":\"message_stop\"}\n\n"
+        );
+        let mut stream = spawn_compat_stream(
+            stream_response(payload),
+            WireApi::AnthropicMessages,
+            tool_index(),
+            Duration::from_secs(1),
+            None,
+        );
+
+        let mut events = Vec::new();
+        while let Some(event) = stream.next().await {
+            events.push(event.expect("event should parse"));
+        }
+
+        let expected_envelope =
+            encode_anthropic_thinking_envelope("sig-xyz", None).expect("envelope should encode");
+        let reasoning = events
+            .iter()
+            .find_map(|event| match event {
+                ResponseEvent::OutputItemDone(ResponseItem::Reasoning {
+                    content,
+                    encrypted_content,
+                    ..
+                }) => Some((content.clone(), encrypted_content.clone())),
+                _ => None,
+            })
+            .expect("reasoning item should be emitted");
+        assert_eq!(
+            reasoning,
+            (
+                Some(vec![ReasoningItemContent::Text {
+                    text: "deliberating".to_string(),
+                }]),
+                Some(expected_envelope),
+            )
+        );
     }
 
     #[test]

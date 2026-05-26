@@ -616,13 +616,10 @@ fn append_anthropic_message(
 ) {
     match item {
         ResponseItem::Message { role, content, .. } => match role.as_str() {
-            "assistant" | "user" => {
+            role @ ("assistant" | "user") => {
                 let blocks = anthropic_message_content(content);
-                if !blocks.is_empty() {
-                    messages.push(Value::Object(Map::from_iter([
-                        ("role".to_string(), Value::String(role.clone())),
-                        ("content".to_string(), Value::Array(blocks)),
-                    ])));
+                for block in blocks {
+                    append_block_to_last_role_or_push(messages, role, block);
                 }
             }
             _ => {
@@ -670,33 +667,81 @@ fn append_anthropic_message(
             messages,
             anthropic_tool_use_block(call_id, "tool_search".to_string(), arguments.clone()),
         ),
-        ResponseItem::FunctionCallOutput { call_id, output } => messages.push(
-            anthropic_tool_result_message(call_id, function_output_text(output)),
-        ),
+        ResponseItem::FunctionCallOutput { call_id, output } => {
+            append_tool_result_to_last_user_or_push(
+                messages,
+                anthropic_tool_result_block(call_id, function_output_text(output)),
+            );
+        }
         ResponseItem::CustomToolCallOutput {
             call_id, output, ..
-        } => messages.push(anthropic_tool_result_message(
-            call_id,
-            function_output_text(output),
-        )),
+        } => {
+            append_tool_result_to_last_user_or_push(
+                messages,
+                anthropic_tool_result_block(call_id, function_output_text(output)),
+            );
+        }
         ResponseItem::ToolSearchOutput { call_id, tools, .. } => {
             let tool_call_id = call_id.clone().unwrap_or_else(|| "tool_search".to_string());
-            messages.push(anthropic_tool_result_message(
-                &tool_call_id,
-                serde_json::to_string(tools).unwrap_or_else(|_| "[]".to_string()),
-            ));
+            append_tool_result_to_last_user_or_push(
+                messages,
+                anthropic_tool_result_block(
+                    &tool_call_id,
+                    serde_json::to_string(tools).unwrap_or_else(|_| "[]".to_string()),
+                ),
+            );
         }
         ResponseItem::Reasoning {
-            summary, content, ..
+            summary,
+            content,
+            encrypted_content,
+            ..
         } => {
             let text = reasoning_to_text(summary, content.as_deref());
-            if !text.is_empty() {
-                let block = thinking_block(text);
+            if let Some(block) =
+                anthropic_thinking_block_from_reasoning(&text, encrypted_content.as_deref())
+            {
                 append_to_last_assistant_or_push(messages, block);
             }
         }
         _ => {}
     }
+}
+
+/// Reconstruct the `thinking` / `redacted_thinking` content block to send back
+/// to Anthropic from a `ResponseItem::Reasoning`. Returns `None` when we do
+/// not have provider-specific metadata (signature or redacted data) to
+/// round-trip, in which case the block is omitted entirely. Sending a
+/// `thinking` block without its original signature is rejected by Anthropic
+/// with "`content[].thinking` in the thinking mode must be passed back".
+fn anthropic_thinking_block_from_reasoning(
+    text: &str,
+    encrypted_content: Option<&str>,
+) -> Option<Value> {
+    let envelope = encrypted_content
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|value| {
+            value
+                .get(crate::stream::ANTHROPIC_THINKING_ENVELOPE_KEY)
+                .cloned()
+        })?;
+
+    if let Some(data) = envelope
+        .get("redacted_data")
+        .and_then(Value::as_str)
+        .filter(|data| !data.is_empty())
+    {
+        return Some(redacted_thinking_block(data.to_string()));
+    }
+
+    let signature = envelope.get("signature").and_then(Value::as_str)?;
+    if signature.is_empty() {
+        return None;
+    }
+    Some(thinking_block_with_signature(
+        text.to_string(),
+        signature.to_string(),
+    ))
 }
 
 fn chat_tool_call_message(call_id: &str, name: String, arguments: String) -> Value {
@@ -743,39 +788,48 @@ fn anthropic_tool_use_block(call_id: &str, name: String, input: Value) -> Value 
 /// This ensures thinking blocks and tool_use blocks end up in the same assistant
 /// message, which is required by Anthropic-compatible APIs (including DeepSeek).
 fn append_to_last_assistant_or_push(messages: &mut Vec<Value>, block: Value) {
-    if let Some(last) = messages.last_mut() {
-        let is_assistant = last
-            .get("role")
-            .and_then(Value::as_str)
-            .is_some_and(|r| r == "assistant");
-        if is_assistant {
-            if let Some(content) = last.get_mut("content").and_then(Value::as_array_mut) {
-                content.push(block);
-                return;
-            }
-        }
+    append_block_to_last_role_or_push(messages, "assistant", block);
+}
+
+/// Append `block` to the last message in `messages` when that message already
+/// has the given `role`; otherwise start a new message with that role.
+///
+/// Anthropic requires strict role alternation, so consecutive items targeting
+/// the same role (e.g. a `Reasoning` followed by an assistant `Message`
+/// followed by a `FunctionCall`) must be coalesced into one wire message.
+fn append_block_to_last_role_or_push(messages: &mut Vec<Value>, role: &str, block: Value) {
+    if let Some(last) = messages.last_mut()
+        && last.get("role").and_then(Value::as_str) == Some(role)
+        && let Some(content) = last.get_mut("content").and_then(Value::as_array_mut)
+    {
+        content.push(block);
+        return;
     }
     messages.push(Value::Object(Map::from_iter([
-        ("role".to_string(), Value::String("assistant".to_string())),
+        ("role".to_string(), Value::String(role.to_string())),
         ("content".to_string(), Value::Array(vec![block])),
     ])));
 }
 
-fn anthropic_tool_result_message(call_id: &str, content: String) -> Value {
+fn anthropic_tool_result_block(call_id: &str, content: String) -> Value {
     Value::Object(Map::from_iter([
-        ("role".to_string(), Value::String("user".to_string())),
+        ("type".to_string(), Value::String("tool_result".to_string())),
         (
-            "content".to_string(),
-            Value::Array(vec![Value::Object(Map::from_iter([
-                ("type".to_string(), Value::String("tool_result".to_string())),
-                (
-                    "tool_use_id".to_string(),
-                    Value::String(call_id.to_string()),
-                ),
-                ("content".to_string(), Value::String(content)),
-            ]))]),
+            "tool_use_id".to_string(),
+            Value::String(call_id.to_string()),
         ),
+        ("content".to_string(), Value::String(content)),
     ]))
+}
+
+/// Append a `tool_result` block to the previous user message when one exists,
+/// otherwise start a new user message. Anthropic requires every `tool_use` in
+/// an assistant message to be answered by `tool_result` blocks in the single
+/// user message that immediately follows, so parallel tool calls must be
+/// grouped together. Anthropic also allows mixing `tool_result` and text
+/// blocks in the same user message.
+fn append_tool_result_to_last_user_or_push(messages: &mut Vec<Value>, block: Value) {
+    append_block_to_last_role_or_push(messages, "user", block);
 }
 
 fn chat_message_content(content: &[ContentItem]) -> Option<Value> {
@@ -900,10 +954,21 @@ fn text_block(text: String) -> Value {
     ]))
 }
 
-fn thinking_block(text: String) -> Value {
+fn thinking_block_with_signature(text: String, signature: String) -> Value {
     Value::Object(Map::from_iter([
         ("type".to_string(), Value::String("thinking".to_string())),
         ("thinking".to_string(), Value::String(text)),
+        ("signature".to_string(), Value::String(signature)),
+    ]))
+}
+
+fn redacted_thinking_block(data: String) -> Value {
+    Value::Object(Map::from_iter([
+        (
+            "type".to_string(),
+            Value::String("redacted_thinking".to_string()),
+        ),
+        ("data".to_string(), Value::String(data)),
     ]))
 }
 
@@ -1283,6 +1348,407 @@ mod tests {
                     }
                 ],
                 "tool_choice": {"type": "auto"}
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_groups_parallel_tool_results_into_single_user_message() {
+        let request = ResponsesApiRequest {
+            model: "claude".to_string(),
+            instructions: String::new(),
+            input: vec![
+                ResponseItem::Message {
+                    id: None,
+                    role: "user".to_string(),
+                    content: vec![ContentItem::InputText {
+                        text: "look things up".to_string(),
+                    }],
+                    phase: None,
+                },
+                ResponseItem::FunctionCall {
+                    id: None,
+                    name: "lookup".to_string(),
+                    namespace: None,
+                    arguments: "{\"id\":1}".to_string(),
+                    call_id: "call_a".to_string(),
+                },
+                ResponseItem::FunctionCall {
+                    id: None,
+                    name: "lookup".to_string(),
+                    namespace: None,
+                    arguments: "{\"id\":2}".to_string(),
+                    call_id: "call_b".to_string(),
+                },
+                ResponseItem::FunctionCallOutput {
+                    call_id: "call_a".to_string(),
+                    output: FunctionCallOutputPayload::from_text("first".to_string()),
+                },
+                ResponseItem::FunctionCallOutput {
+                    call_id: "call_b".to_string(),
+                    output: FunctionCallOutputPayload::from_text("second".to_string()),
+                },
+            ],
+            tools: Vec::new(),
+            tool_choice: "none".to_string(),
+            parallel_tool_calls: true,
+            reasoning: None,
+            store: false,
+            stream: true,
+            include: Vec::new(),
+            service_tier: None,
+            prompt_cache_key: None,
+            text: None,
+            client_metadata: None,
+        };
+
+        let converted = convert_request(WireApi::AnthropicMessages, &request)
+            .expect("anthropic conversion should succeed");
+
+        assert_eq!(
+            converted.body,
+            json!({
+                "model": "claude",
+                "max_tokens": 8192,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [{"type": "text", "text": "look things up"}]
+                    },
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "call_a",
+                                "name": "lookup",
+                                "input": {"id": 1}
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "call_b",
+                                "name": "lookup",
+                                "input": {"id": 2}
+                            }
+                        ]
+                    },
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "call_a",
+                                "content": "first"
+                            },
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "call_b",
+                                "content": "second"
+                            }
+                        ]
+                    }
+                ],
+                "stream": true
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_round_trips_thinking_block_with_signature() {
+        let envelope = crate::stream::encode_anthropic_thinking_envelope(
+            "sig-abc", /*redacted_data*/ None,
+        )
+        .expect("envelope should be produced");
+        let request = ResponsesApiRequest {
+            model: "claude".to_string(),
+            instructions: String::new(),
+            input: vec![
+                ResponseItem::Reasoning {
+                    id: String::new(),
+                    summary: Vec::new(),
+                    content: Some(vec![ReasoningItemContent::Text {
+                        text: "deliberating".to_string(),
+                    }]),
+                    encrypted_content: Some(envelope),
+                },
+                ResponseItem::FunctionCall {
+                    id: None,
+                    name: "lookup".to_string(),
+                    namespace: None,
+                    arguments: "{}".to_string(),
+                    call_id: "call_a".to_string(),
+                },
+                ResponseItem::FunctionCallOutput {
+                    call_id: "call_a".to_string(),
+                    output: FunctionCallOutputPayload::from_text("ok".to_string()),
+                },
+            ],
+            tools: Vec::new(),
+            tool_choice: "none".to_string(),
+            parallel_tool_calls: false,
+            reasoning: None,
+            store: false,
+            stream: true,
+            include: Vec::new(),
+            service_tier: None,
+            prompt_cache_key: None,
+            text: None,
+            client_metadata: None,
+        };
+
+        let converted = convert_request(WireApi::AnthropicMessages, &request)
+            .expect("anthropic conversion should succeed");
+
+        assert_eq!(
+            converted.body,
+            json!({
+                "model": "claude",
+                "max_tokens": 8192,
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "thinking",
+                                "thinking": "deliberating",
+                                "signature": "sig-abc"
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "call_a",
+                                "name": "lookup",
+                                "input": {}
+                            }
+                        ]
+                    },
+                    {
+                        "role": "user",
+                        "content": [{
+                            "type": "tool_result",
+                            "tool_use_id": "call_a",
+                            "content": "ok"
+                        }]
+                    }
+                ],
+                "stream": true
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_round_trips_redacted_thinking_block() {
+        let envelope = crate::stream::encode_anthropic_thinking_envelope("", Some("opaque-bytes"))
+            .expect("envelope should be produced");
+        let request = ResponsesApiRequest {
+            model: "claude".to_string(),
+            instructions: String::new(),
+            input: vec![ResponseItem::Reasoning {
+                id: String::new(),
+                summary: Vec::new(),
+                content: None,
+                encrypted_content: Some(envelope),
+            }],
+            tools: Vec::new(),
+            tool_choice: "none".to_string(),
+            parallel_tool_calls: false,
+            reasoning: None,
+            store: false,
+            stream: true,
+            include: Vec::new(),
+            service_tier: None,
+            prompt_cache_key: None,
+            text: None,
+            client_metadata: None,
+        };
+
+        let converted = convert_request(WireApi::AnthropicMessages, &request)
+            .expect("anthropic conversion should succeed");
+
+        assert_eq!(
+            converted.body,
+            json!({
+                "model": "claude",
+                "max_tokens": 8192,
+                "messages": [{
+                    "role": "assistant",
+                    "content": [{
+                        "type": "redacted_thinking",
+                        "data": "opaque-bytes"
+                    }]
+                }],
+                "stream": true
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_merges_thinking_text_and_tool_use_into_single_assistant_message() {
+        let envelope = crate::stream::encode_anthropic_thinking_envelope(
+            "sig-merge",
+            /*redacted_data*/ None,
+        )
+        .expect("envelope should be produced");
+        let request = ResponsesApiRequest {
+            model: "claude".to_string(),
+            instructions: String::new(),
+            input: vec![
+                ResponseItem::Message {
+                    id: None,
+                    role: "user".to_string(),
+                    content: vec![ContentItem::InputText {
+                        text: "do work".to_string(),
+                    }],
+                    phase: None,
+                },
+                ResponseItem::Reasoning {
+                    id: String::new(),
+                    summary: Vec::new(),
+                    content: Some(vec![ReasoningItemContent::Text {
+                        text: "planning".to_string(),
+                    }]),
+                    encrypted_content: Some(envelope),
+                },
+                ResponseItem::Message {
+                    id: None,
+                    role: "assistant".to_string(),
+                    content: vec![ContentItem::OutputText {
+                        text: "let me look it up".to_string(),
+                    }],
+                    phase: None,
+                },
+                ResponseItem::FunctionCall {
+                    id: None,
+                    name: "lookup".to_string(),
+                    namespace: None,
+                    arguments: "{}".to_string(),
+                    call_id: "call_a".to_string(),
+                },
+                ResponseItem::FunctionCallOutput {
+                    call_id: "call_a".to_string(),
+                    output: FunctionCallOutputPayload::from_text("ok".to_string()),
+                },
+                ResponseItem::Message {
+                    id: None,
+                    role: "user".to_string(),
+                    content: vec![ContentItem::InputText {
+                        text: "thanks, now another".to_string(),
+                    }],
+                    phase: None,
+                },
+            ],
+            tools: Vec::new(),
+            tool_choice: "none".to_string(),
+            parallel_tool_calls: false,
+            reasoning: None,
+            store: false,
+            stream: true,
+            include: Vec::new(),
+            service_tier: None,
+            prompt_cache_key: None,
+            text: None,
+            client_metadata: None,
+        };
+
+        let converted = convert_request(WireApi::AnthropicMessages, &request)
+            .expect("anthropic conversion should succeed");
+
+        assert_eq!(
+            converted.body,
+            json!({
+                "model": "claude",
+                "max_tokens": 8192,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [{"type": "text", "text": "do work"}]
+                    },
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {
+                                "type": "thinking",
+                                "thinking": "planning",
+                                "signature": "sig-merge"
+                            },
+                            {"type": "text", "text": "let me look it up"},
+                            {
+                                "type": "tool_use",
+                                "id": "call_a",
+                                "name": "lookup",
+                                "input": {}
+                            }
+                        ]
+                    },
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": "call_a",
+                                "content": "ok"
+                            },
+                            {"type": "text", "text": "thanks, now another"}
+                        ]
+                    }
+                ],
+                "stream": true
+            })
+        );
+    }
+
+    #[test]
+    fn anthropic_omits_thinking_block_without_signature() {
+        let request = ResponsesApiRequest {
+            model: "claude".to_string(),
+            instructions: String::new(),
+            input: vec![
+                ResponseItem::Reasoning {
+                    id: String::new(),
+                    summary: Vec::new(),
+                    content: Some(vec![ReasoningItemContent::Text {
+                        text: "deliberating without signature".to_string(),
+                    }]),
+                    encrypted_content: None,
+                },
+                ResponseItem::FunctionCall {
+                    id: None,
+                    name: "lookup".to_string(),
+                    namespace: None,
+                    arguments: "{}".to_string(),
+                    call_id: "call_a".to_string(),
+                },
+            ],
+            tools: Vec::new(),
+            tool_choice: "none".to_string(),
+            parallel_tool_calls: false,
+            reasoning: None,
+            store: false,
+            stream: true,
+            include: Vec::new(),
+            service_tier: None,
+            prompt_cache_key: None,
+            text: None,
+            client_metadata: None,
+        };
+
+        let converted = convert_request(WireApi::AnthropicMessages, &request)
+            .expect("anthropic conversion should succeed");
+
+        assert_eq!(
+            converted.body,
+            json!({
+                "model": "claude",
+                "max_tokens": 8192,
+                "messages": [{
+                    "role": "assistant",
+                    "content": [{
+                        "type": "tool_use",
+                        "id": "call_a",
+                        "name": "lookup",
+                        "input": {}
+                    }]
+                }],
+                "stream": true
             })
         );
     }
